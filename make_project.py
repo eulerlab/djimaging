@@ -137,9 +137,15 @@ STIM_LOG_ANCHOR = "    stim_log_table = None  # QdsPyLog.StimLog"
 # Anchors in the core blocks for the setup tables of the stimulator block (inserted before Field, bound in the
 # tables that load recordings).
 FIELD_CLASS_HEADER = "@schema\nclass Field(core.FieldTemplate):\n"
-SETUP_TABLE_USERS = (FIELD_CLASS_HEADER, "@schema\nclass Presentation(core.PresentationTemplate):\n",
-                     "@schema\nclass HighRes(misc.HighResTemplate):\n",
-                     "@schema\nclass ExpHistory(history.ExpHistoryTemplate):\n")  # history block: scan width
+SETUP_STIMULATOR_LINE = "    experiment_stimulator_table = ExperimentStimulator  # Stimulator delay\n"
+SETUP_IMAGING_LINE = "    experiment_imaging_setup_table = ExperimentImagingSetup  # Scan width, light artifact rows\n"
+# {class header: setup table bindings it gets}. ExpHistory (history block) only uses the scan width.
+SETUP_TABLE_USERS = {
+    FIELD_CLASS_HEADER: (SETUP_STIMULATOR_LINE, SETUP_IMAGING_LINE),
+    "@schema\nclass Presentation(core.PresentationTemplate):\n": (SETUP_STIMULATOR_LINE, SETUP_IMAGING_LINE),
+    "@schema\nclass HighRes(misc.HighResTemplate):\n": (SETUP_STIMULATOR_LINE, SETUP_IMAGING_LINE),
+    "@schema\nclass ExpHistory(history.ExpHistoryTemplate):\n": (SETUP_IMAGING_LINE,),
+}
 NOTEBOOK_FIELD_CELL = "# %%\nField().rescan_filesystem("
 
 
@@ -415,14 +421,9 @@ def add_setup_tables_to_schema(code, stimulator_code):
     stimulator delay, scan width and light artifact rows from them."""
     assert FIELD_CLASS_HEADER in code, "Field table not found in the schema blocks."
     code = code.replace(FIELD_CLASS_HEADER, stimulator_code.strip("\n") + "\n\n\n" + FIELD_CLASS_HEADER, 1)
-    for header in SETUP_TABLE_USERS:
+    for header, lines in SETUP_TABLE_USERS.items():
         if header in code:
-            code = code.replace(
-                header,
-                header
-                + "    experiment_stimulator_table = ExperimentStimulator  # Stimulator delay\n"
-                + "    experiment_imaging_setup_table = ExperimentImagingSetup  # Scan width, light artifact rows\n",
-                1)
+            code = code.replace(header, header + "".join(lines), 1)
     return code
 
 

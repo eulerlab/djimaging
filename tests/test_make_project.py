@@ -296,14 +296,19 @@ def test_add_default_raw_data_params_is_deprecated():
 
 @pytest.mark.parametrize('extra', [[], ['history']])
 def test_setup_tables_before_field(extra):
-    """The stimulator block is inserted before Field; Field, Presentation and HighRes take the setup values from it."""
+    """The stimulator block is inserted before Field; Field, Presentation and HighRes take the setup values from it,
+    ExpHistory only the scan width (it does not use the stimulator delay)."""
     blocks = make_project.resolve_blocks(['stimulator', 'mouse_cam', 'mb_direction'] + extra)
     text = make_project.build_schema_text(ROOT, blocks)
     namespace = exec_schema(text)
     assert text.index('class ExperimentImagingSetup(') < text.index('class Field(core.FieldTemplate)')
-    for name in ('Field', 'Presentation', 'HighRes') + (('ExpHistory',) if 'history' in extra else ()):
+    for name in ('Field', 'Presentation', 'HighRes'):
         assert namespace[name].experiment_stimulator_table is namespace['ExperimentStimulator']
         assert namespace[name].experiment_imaging_setup_table is namespace['ExperimentImagingSetup']
+    if 'history' in extra:
+        assert namespace['ExpHistory'].experiment_imaging_setup_table is namespace['ExperimentImagingSetup']
+        assert getattr(namespace['ExpHistory'], 'experiment_stimulator_table', None) is None
+        assert text.count('experiment_stimulator_table = ExperimentStimulator  # Stimulator delay') == 3
     log = namespace['PresentationLog'] if 'history' in extra else None
     assert namespace['MbDirectionMap'].presentation_log_table is log
     assert namespace['MouseCamGeometry'].presentation_log_table is log
