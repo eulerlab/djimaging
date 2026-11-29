@@ -4,9 +4,9 @@ Connection: DJ_TEST_CONFIG=<path to a DataJoint config file> (loaded with `dj.co
 DJ_HOST / DJ_PORT / DJ_USER / DJ_PASS (defaults 127.0.0.1:3306 root/datajoint).
 The stores of the config are always replaced by temporary folders, so tests never write to real stores.
 
-Schema names: DJ_TEST_SCHEMA=<prefix> gives `<prefix>_tutorial`, `<prefix>_motion`, `<prefix>_motion_refine` and
-`<prefix>_stimulator`; default prefix `djimaging_ci` plus a random suffix. If a test schema already exists, the run
-aborts without touching it. Only schemas created by the run are dropped afterwards.
+Schema names: DJ_TEST_SCHEMA=<prefix> gives `<prefix>_tutorial`, `<prefix>_motion`, `<prefix>_motion_refine`,
+`<prefix>_stimulator` and `<prefix>_history`; default prefix `djimaging_ci` plus a random suffix. If a test schema
+already exists, the run aborts without touching it. Only schemas created by the run are dropped afterwards.
 """
 import os
 from pathlib import Path
