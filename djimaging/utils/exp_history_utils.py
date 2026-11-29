@@ -222,15 +222,16 @@ def parse_recording_name(filename: str, user_dict: dict) -> dict:
 
     Uses the `*_loc` positions and aliases of `user_dict` (a UserInfo row). The positions refer to .h5 names
     (`SMP_` prefix); for .smp names they are shifted by one, as in `get_file_info_df`.
-    `kind` is 'response', 'hr', 'od', 'outline', or 'unknown' if the name has no stimulus part. Never raises.
+    `kind` is 'response', 'hr', 'od', 'outline', 'structure' (other structural recordings, e.g. blood vessels), or
+    'unknown' if the name has no stimulus part. Never raises.
     """
     is_raw = filename.lower().endswith('.smp')
     loc_mapper = {k[:-4]: v - int(is_raw) for k, v in user_dict.items() if k.endswith('_loc') and v is not None}
     aliases = {k: (user_dict.get(f'{k}_alias') or '').lower().split('_')
-               for k in ('opticdisk', 'highres', 'outline', 'mask')}
+               for k in ('opticdisk', 'highres', 'outline', 'mask', 'structure')}
     try:
         info = get_file_info_row('', os.path.basename(filename), loc_mapper, aliases['opticdisk'],
-                                 aliases['highres'], aliases['outline'], aliases['mask'])
+                                 aliases['highres'], aliases['outline'], aliases['mask'], aliases['structure'])
     except Exception:
         from djimaging.utils.filesystem_utils import get_file_info_at_loc
         parts = os.path.splitext(os.path.basename(filename))[0].split('_')
@@ -356,6 +357,114 @@ def match_field_recordings(name_infos: dict, field_key: dict, field_key_names: I
         else:
             matches.append(rec_name)
     return sorted(matches)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Structural recordings (not fields): retinal outline and other structures, e.g. blood vessels
+# ----------------------------------------------------------------------------------------------------------------------
+SERIES_KINDS = ('outline', 'structure')  # recording kinds that form series of structural recordings
+
+
+def field_label(row: dict, key_names: Iterable[str]) -> str:
+    """Label of a field from its key parts, e.g. 'GCL0/LR'; parts 'N/A', '' and None are left out."""
+    return '/'.join(str(row[k]) for k in key_names if k in row and str(row[k]) not in ('N/A', '', 'None'))
+
+
+def landmark_aliases(user_dict: dict | None) -> dict:
+    """Aliases of the structural recording kinds of a UserInfo row: {'outline': [...], 'structure': [...]}."""
+    user_dict = user_dict or {}
+    return {kind: [a for a in str(user_dict.get(f'{kind}_alias') or '').split('_') if a] for kind in SERIES_KINDS}
+
+
+def series_token(token: str, aliases: Iterable[str]) -> tuple[str, int | None]:
+    """Split a numbered alias into the alias and the number ('Edge12' -> ('Edge', 12)) if the token without its
+    number is one of `aliases` (case-insensitive); else `(token, None)`."""
+    token = str(token)
+    stripped = token.rstrip('0123456789')
+    if stripped != token and stripped and stripped.lower() in {str(a).lower() for a in aliases if a}:
+        return stripped, int(token[len(stripped):])
+    return token, None
+
+
+def structural_series(info: dict | None, kind: str, aliases: dict, key_names: Iterable[str]) -> tuple[
+        str | None, int | None]:
+    """Series label and number of a structural recording (outline or other structure) from its file name parts.
+
+    All recordings of a series share the label, e.g. `Vessels/RR` for `M1_RR_Vessels_0`, `M1_RR_Vessels_1`, ...
+    (number in the stimulus part) or `outline/RR` for `M1_RR_outline1`, `M1_RR_outline2`, ... (alias with a number
+    in the field part).
+
+    Parameters
+    ----------
+    info : dict | None
+        Parts of the file name, see `parse_recording_name`.
+    kind : str
+        Recording kind ('outline' or 'structure'; other kinds get the plain field label and no number).
+    aliases : dict
+        Aliases per kind, see `landmark_aliases`.
+    key_names : Iterable[str]
+        File name parts of the label, e.g. `Field().new_primary_keys`; missing region / conditions get the Field
+        defaults ('N/A', 'control').
+
+    Returns
+    -------
+    tuple
+        (label, number); label None if the name has no field part, number None if the name has no number.
+    """
+    if info is None or info.get('field') is None:
+        return None, None
+    key_names = list(key_names)
+    values = {k: info.get(k) if info.get(k) is not None else FIELD_KEY_DEFAULTS.get(k) for k in key_names}
+    num = None
+    if kind in SERIES_KINDS:
+        values['field'], num = series_token(info['field'], aliases.get(kind, ()))
+        stim = str(info.get('stimulus') or '')
+        if num is None and stim.isdigit():
+            num = int(stim)
+    return field_label(values, key_names), num
+
+
+def recording_images(h5_file, smp_file, scan_type: str | None, channels: Iterable[str] | None = None,
+                     store: str | None = 'reference') -> tuple[dict | None, str | None, str | None]:
+    """2D image per channel of one recording (time median, max projection of z-stacks), from its .h5 file, else its
+    .smp file. Never raises.
+
+    Parameters
+    ----------
+    h5_file, smp_file
+        Fetched `<filepath>` values of `ExpHistory.Recording` (None or NaN if missing).
+    scan_type : str | None
+        Scan type of the recording (`xyz`: max projection).
+    channels : Iterable[str] | None
+        Channels to keep, e.g. ('wDataCh0', 'wDataCh1'); None: all.
+    store : str
+        Store of the file paths; None: the values are local paths.
+
+    Returns
+    -------
+    tuple
+        (images {channel: 2D array} or None, source 'h5' / 'smp' or None, issue or None).
+    """
+    from djimaging.utils.dj_storage import local_path
+    from djimaging.utils.exposure_history import field_image
+    from djimaging.utils.scanm.recording import ScanMRecording
+
+    issues = []
+    for source, value in (('h5', h5_file), ('smp', smp_file)):
+        if value is None or (isinstance(value, float) and np.isnan(value)):
+            continue
+        name = PurePosixPath(str(ref_path(value))).name
+        try:
+            with local_path(value, store) as filepath:
+                rec = ScanMRecording(str(filepath))
+            imgs = {ch: field_image(stack, scan_type) for ch, stack in rec.ch_stacks.items()
+                    if channels is None or ch in channels}
+            if imgs:
+                return imgs, source, None
+            issues.append(f"{name}: no channel of {list(channels)}")
+        except Exception as e:  # one unreadable file must not stop the others
+            issues.append(f"{name}: {type(e).__name__}: {e}"[:300])
+    return None, None, '; '.join(issues) or 'no file'
 
 
 def ref_path(value) -> str | None:

@@ -96,7 +96,7 @@ class ExpHistoryTemplate(dj.Computed):
             h5_file = NULL : <filepath@{self._filepath_store}>  # .h5 file exported from the .smp file
             file_size_bytes : int64  # size of the .smp file, else of the .h5 file
             file_mtime : datetime  # modification time of that file
-            kind : enum('response', 'hr', 'od', 'outline', 'unknown')  # from file name and UserInfo aliases
+            kind : enum('response', 'hr', 'od', 'outline', 'structure', 'unknown')  # from file name and aliases
             field_token = NULL : varchar(63)  # field part of the file name (.h5 name if available)
             stim_token = NULL : varchar(63)  # stimulus part of the file name (.h5 name if available)
             name_info : <blob>  # all parts of the file names: dict(h5=..., smp=...)

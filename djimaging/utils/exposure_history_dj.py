@@ -14,8 +14,9 @@ from pathlib import PurePosixPath
 import numpy as np
 import pandas as pd
 
+from djimaging.utils import exp_history_utils
 from djimaging.utils import exposure_history as eh
-from djimaging.utils.exp_history_utils import FIELD_KEY_DEFAULTS, logged_stimulus_name
+from djimaging.utils.exp_history_utils import logged_stimulus_name
 from djimaging.utils.exp_history_utils import ref_path as _ref_path
 
 _REC_ATTRS = ['kind', 'stim_token', 'rec_start', 'rec_dur_s', 'stopped_early', 'absx', 'absy', 'absz', 'zoom',
@@ -38,7 +39,8 @@ def fetch_exposure_history(
     stimulus_table : Stimulus, optional
         For the listed status of recordings and logged stimuli.
     exp_history_field_table : ExpHistoryField, optional
-        Recordings of each field; without it, all recordings have field `unknown`.
+        Recordings of each field; without it, all recordings have field `unknown`. Landmark recordings (optic disc,
+        outline, other structural recordings) are labelled by their file name, see `_recording_labels`.
     stim_log_table : ExpHistoryStimLog, optional
         Logged QDSpy stimuli and clock offset; without it, stimuli are taken from the file names.
     presentation_table, traces_table, motion_detection_table, motion_trust_table : optional
@@ -58,6 +60,7 @@ def fetch_exposure_history(
     if len(recs) == 0:
         recs = pd.DataFrame(columns=['rec_name'] + _REC_ATTRS)
     recs['field'] = _field_labels(exp_key, recs, exp_history_field_table)
+    recs['field'] = _recording_labels(exp_key, recs, exp_history_table, exp_history_field_table, from_raw_data)
 
     if stimulus_table is not None:
         listed = exp_history_table().listed(stimulus_table, restriction=exp_key, from_raw_data=from_raw_data)
@@ -186,9 +189,10 @@ _FIELD_REC_ATTRS = ['kind', 'name_info', 'rec_start', 'absx', 'absy', 'absz', 'p
 def fetch_field_map(key: Mapping, exp_history_table, exp_history_field_table=None, retinal_location_table=None,
                     images: bool = True, images_from_files: bool = True,
                     image_channels: tuple = ('wDataCh0', 'wDataCh1'), from_raw_data: bool = False,
+                    landmark_images: bool = True, structural_recording_table=None,
                     verbose: bool = False) -> pd.DataFrame:
-    """All recorded fields (also structure-only fields) and landmarks of one experiment, see
-    `exposure_history.build_fields`.
+    """All recorded fields (also structure-only fields) and landmarks (optic disc, outline and other structural
+    recordings, e.g. blood vessel tiles) of one experiment, see `exposure_history.build_fields`.
 
     Parameters
     ----------
@@ -212,6 +216,11 @@ def fetch_field_map(key: Mapping, exp_history_table, exp_history_field_table=Non
         Channels to show.
     from_raw_data : bool
         Use the .smp file names to group recordings (as Presentation with `from_raw_data=1`).
+    landmark_images : bool
+        With `images_from_files`, also load the image of each outline and other structural recording (one file per
+        recording, e.g. every tile of a blood vessel scan) that is not in `structural_recording_table`.
+    structural_recording_table : StructuralRecording, optional
+        Images of the outline and other structural recordings (`StackAverages`), instead of reading their files.
     """
     exp_key = (exp_history_table & key).fetch1('KEY')
     recs = pd.DataFrame((exp_history_table.Recording & exp_key).proj(*_FIELD_REC_ATTRS).to_dicts())
@@ -228,20 +237,9 @@ def fetch_field_map(key: Mapping, exp_history_table, exp_history_field_table=Non
             linked.setdefault(row['rec_name'], label)
             field_keys.setdefault(label, {k: row[k] for k in field_table().primary_key})
 
-    from djimaging.tables.history.exp_history import _preferred_name_info
-    labels = []
-    for rec_name, name_info in zip(recs['rec_name'], recs['name_info']):
-        if rec_name in linked:
-            labels.append(linked[rec_name])
-            continue
-        info = _preferred_name_info(name_info or {}, from_raw_data)
-        if info is None or info.get('field') is None:
-            labels.append(None)
-        else:
-            labels.append(_field_label(
-                {k: info.get(k) if info.get(k) is not None else FIELD_KEY_DEFAULTS.get(k) for k in key_names},
-                key_names))
-    recs['field'] = labels
+    name_labels = _name_labels(recs['name_info'], recs['kind'], key_names, from_raw_data,
+                               _landmark_aliases(exp_key, exp_history_table))
+    recs['field'] = [linked.get(r, label) for r, label in zip(recs['rec_name'], name_labels)]
 
     field_info = {label: _field_table_info(field_table, fkey, images, image_channels)
                   for label, fkey in field_keys.items()}
@@ -250,11 +248,17 @@ def fetch_field_map(key: Mapping, exp_history_table, exp_history_field_table=Non
     if retinal_location_table is not None:
         _add_computed_retinal(fields, exp_key, retinal_location_table)
 
+    from_table = set()
+    if images and structural_recording_table is not None:
+        from_table = _add_structural_images(fields, exp_key, structural_recording_table, image_channels)
+
     if images and images_from_files:
         files = {r: (h5, smp) for r, h5, smp in zip(recs['rec_name'], recs['h5_file'], recs['smp_file'])}
         for i, row in fields.iterrows():
-            if row['status'] not in ('response', 'structure') or isinstance(row['images'], Mapping) \
-                    or not row['image_rec']:
+            is_field = row['status'] in eh.FIELD_ROW_STATUSES
+            has_rec = eh._notna(row['image_rec']) and row['image_rec'] != ''
+            if not (is_field or landmark_images) or isinstance(row['images'], Mapping) or not has_rec \
+                    or (not is_field and row['image_rec'] in from_table):
                 continue
             imgs, issue = _images_from_file(*files[row['image_rec']], scan_type=row['scan_type'],
                                             channels=image_channels, store=exp_history_table._filepath_store)
@@ -266,8 +270,54 @@ def fetch_field_map(key: Mapping, exp_history_table, exp_history_field_table=Non
     return fields
 
 
-def _field_label(row: Mapping, key_names) -> str:
-    return '/'.join(str(row[k]) for k in key_names if k in row and str(row[k]) not in ('N/A', '', 'None'))
+_field_label = exp_history_utils.field_label
+
+
+def _name_labels(name_infos, kinds, key_names, from_raw_data: bool, landmark_aliases: Mapping | None = None) -> list:
+    """Field label from the file name of each recording (`ExpHistory.Recording.name_info`), as a Field of these
+    recordings would be labelled; None if the name has no field part.
+
+    Landmark recordings (`exposure_history.LANDMARK_KINDS`) get `exposure_history.landmark_label`; outline and other
+    structural recordings the label of their series (`exp_history_utils.structural_series`, e.g. `outline/RR` for
+    `outline1`, `outline2`, ... if `outline` is in `landmark_aliases`), as in `StructuralRecording`."""
+    from djimaging.tables.history.exp_history import _preferred_name_info
+    landmark_aliases = landmark_aliases or {}
+    labels = []
+    for name_info, kind in zip(name_infos, kinds):
+        info = _preferred_name_info(name_info if isinstance(name_info, Mapping) else {}, from_raw_data)
+        label, _ = exp_history_utils.structural_series(info, kind, landmark_aliases, key_names)
+        labels.append(eh.landmark_label(kind, label) if kind in eh.LANDMARK_KINDS else label)
+    return labels
+
+
+def _landmark_aliases(exp_key: Mapping, exp_history_table) -> dict:
+    """Outline and structure aliases of the user of the experiment, {kind: [alias, ...]}; empty if unknown."""
+    try:
+        user = (exp_history_table.userinfo_table & exp_key).fetch1()
+    except Exception:  # optional, e.g. a table without bound UserInfo
+        return {}
+    return exp_history_utils.landmark_aliases(user)
+
+
+def _recording_labels(exp_key: Mapping, recs: pd.DataFrame, exp_history_table, exp_history_field_table,
+                      from_raw_data: bool) -> list:
+    """`recs['field']`, with a label for landmark recordings (optic disc, outline, other structural recordings) that
+    are not linked to a field, see `_name_labels` (as in `fetch_field_map`, e.g. `Vessels/RR` for all tiles
+    `M1_RR_Vessels_<n>`). Landmarks are never Fields, so without this they would have field `unknown`."""
+    labels = list(recs['field'])
+    is_landmark = [not eh._notna(f) and k in eh.LANDMARK_KINDS for f, k in zip(labels, recs['kind'])]
+    if not any(is_landmark):
+        return labels
+    key_names = list(exp_history_field_table.field_table().new_primary_keys) \
+        if exp_history_field_table is not None else ['field', 'region']
+    rec_names, name_infos = (exp_history_table.Recording & exp_key).to_arrays('rec_name', 'name_info')
+    kinds = dict(zip(recs['rec_name'], recs['kind']))
+    by_rec = dict(zip(rec_names, _name_labels(name_infos, [kinds.get(r) for r in rec_names], key_names,
+                                              from_raw_data, _landmark_aliases(exp_key, exp_history_table))))
+    for i, (rec_name, kind) in enumerate(zip(recs['rec_name'], recs['kind'])):
+        if is_landmark[i]:
+            labels[i] = by_rec.get(rec_name) or eh.landmark_label(kind, None)
+    return labels
 
 
 def _field_table_info(field_table, field_key: Mapping, images: bool, image_channels) -> dict:
@@ -289,25 +339,36 @@ def _field_table_info(field_table, field_key: Mapping, images: bool, image_chann
     return info
 
 
+def _add_structural_images(fields: pd.DataFrame, exp_key: Mapping, structural_recording_table,
+                           image_channels) -> set:
+    """Images of the landmark rows of `fields` from `StructuralRecording.StackAverages` (in place). Returns the
+    recordings that are in the table (also those without image, see `image_issue`)."""
+    from djimaging.utils.dj_storage import load_array
+
+    entries = {r['rec_name']: r for r in (structural_recording_table & exp_key).proj('image_issue').to_dicts()}
+    if not entries:
+        return set()
+    imgs = {}
+    rec_names, ch_names, averages = (structural_recording_table.StackAverages & exp_key).to_arrays(
+        'rec_name', 'ch_name', 'ch_average')
+    for rec_name, ch, avg in zip(rec_names, ch_names, averages):
+        if ch in image_channels:
+            imgs.setdefault(rec_name, {})[ch] = load_array(avg)
+    for i, row in fields.iterrows():
+        rec_name = row['image_rec']
+        if row['status'] in eh.FIELD_ROW_STATUSES or rec_name not in entries:
+            continue
+        fields.at[i, 'images'] = imgs.get(rec_name)
+        fields.at[i, 'image_source'] = 'StructuralRecording.StackAverages' if rec_name in imgs else None
+        fields.at[i, 'image_issue'] = entries[rec_name].get('image_issue') or (
+            None if rec_name in imgs else f"no channel of {list(image_channels)}")
+    return set(entries)
+
+
 def _images_from_file(h5_file, smp_file, scan_type, channels, store: str) -> tuple[dict | None, str | None]:
     """Images of one recording (.h5 file, else .smp file); returns (images, issue)."""
-    from djimaging.utils.dj_storage import local_path
-    from djimaging.utils.scanm.recording import ScanMRecording
-
-    issues = []
-    for value in (h5_file, smp_file):
-        if value is None or (isinstance(value, float) and np.isnan(value)):
-            continue
-        try:
-            with local_path(value, store) as filepath:
-                rec = ScanMRecording(str(filepath))
-            imgs = {ch: eh.field_image(stack, scan_type) for ch, stack in rec.ch_stacks.items() if ch in channels}
-            if imgs:
-                return imgs, None
-            issues.append(f"{PurePosixPath(str(_ref_path(value))).name}: no channel of {list(channels)}")
-        except Exception as e:  # the report must not fail because of one unreadable file
-            issues.append(f"{PurePosixPath(str(_ref_path(value))).name}: {type(e).__name__}: {e}"[:300])
-    return None, '; '.join(issues) or 'no file'
+    imgs, _, issue = exp_history_utils.recording_images(h5_file, smp_file, scan_type, channels=channels, store=store)
+    return imgs, issue
 
 
 def _retinal_from_table(field_keys: Mapping, retinal_location_table) -> dict:

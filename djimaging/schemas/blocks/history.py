@@ -37,6 +37,16 @@ class ExpHistoryField(history.ExpHistoryFieldTemplate):
 
 
 @schema
+class StructuralRecording(history.StructuralRecordingTemplate):
+    # Recordings that are not fields (outline, other structures such as blood vessel tiles), with their images
+    exp_history_table = ExpHistory
+    field_table = Field  # optional: series labelled like the fields (e.g. Vessels/RR/control)
+
+    class StackAverages(history.StructuralRecordingTemplate.StackAverages):
+        pass
+
+
+@schema
 class ExpHistoryStimLog(history.ExpHistoryStimLogTemplate):
     exp_history_table = ExpHistory
     log_table = QdsPyLog

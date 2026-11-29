@@ -366,3 +366,65 @@ def test_export_exposure_history(tmp_path):
     # existing report is skipped by default
     with pytest.warns(UserWarning, match='Report exists'):
         assert ehdj.export_exposure_history(str(tmp_path), [EXP_KEY], field_map=False, **t)[0]['out_dir'] is None
+
+
+def _landmark_tables(with_userinfo: bool):
+    t = _tables()
+    recs = t['exp_history_table'].Recording.rows
+    for i in range(2):
+        recs.append(_rec(f'M1_RR_Vessels_{i}', 'structure', 20 + i, stim_token=str(i), absx=100. * i, nxpix=128,
+                         nypix=128, name_info={'h5': None, 'smp': dict(field='Vessels', region='RR', stimulus=str(i))}))
+    for i in (1, 2):
+        recs.append(_rec(f'M1_RR_outline{i}', 'outline', 25 + i, absx=-500. * i,
+                         name_info={'smp': dict(field=f'outline{i}', region='RR')}))
+    recs.append(_rec('M1_RR_OD', 'od', 30, name_info={'smp': dict(field='OD', region='RR')}))
+    if with_userinfo:
+        t['exp_history_table'].userinfo_table = FakeTable(
+            [{**EXP_KEY, 'outline_alias': 'outline_edge', 'structure_alias': 'vessels'}], primary_key=EXP_PK)
+    return t
+
+
+@pytest.mark.parametrize('with_userinfo', [True, False])
+def test_landmark_labels(with_userinfo):
+    t = _landmark_tables(with_userinfo)
+    events, _ = ehdj.fetch_exposure_history(EXP_KEY, **t)
+    laser = events[events['event'] == 'laser_scan'].set_index('rec_name')
+    outline = 'outline/RR' if with_userinfo else None  # the number is only dropped for known aliases
+    assert laser.loc['M1_RR_Vessels_0', 'field'] == laser.loc['M1_RR_Vessels_1', 'field'] == 'Vessels/RR'
+    assert laser.loc['M1_RR_OD', 'field'] == 'optic disc'
+    if with_userinfo:
+        assert laser.loc['M1_RR_outline1', 'field'] == laser.loc['M1_RR_outline2', 'field'] == outline
+    else:
+        assert laser.loc['M1_RR_outline1', 'field'] == 'outline1/RR'
+    # tiles are not stimuli
+    assert not (events['rec_name'].isin(['M1_RR_Vessels_0', 'M1_RR_Vessels_1']) &
+                (events['event'] == 'led_stimulus')).any()
+
+    fields = ehdj.fetch_field_map(EXP_KEY, t['exp_history_table'], exp_history_field_table=t['exp_history_field_table'],
+                                  images=False)
+    vessels = fields[fields['status'] == 'landmark']
+    assert list(vessels['field']) == ['Vessels/RR', 'Vessels/RR'] and list(vessels['x_um']) == [0., 100.]
+    assert list(fields.loc[fields['status'] == 'optic_disc', 'field']) == ['optic disc']
+    if with_userinfo:
+        assert list(fields.loc[fields['status'] == 'outline', 'field']) == [outline, outline]
+
+
+def test_fetch_field_map_images_from_structural_recording():
+    t = _landmark_tables(with_userinfo=True)
+    rec_pk = EXP_PK + ['rec_name']
+    averages = FakeTable([{**EXP_KEY, 'rec_name': 'M1_RR_Vessels_0', 'ch_name': ch, 'ch_average': np.full((8, 8), v)}
+                          for ch, v in (('wDataCh0', 1.), ('wDataCh2', 2.))], primary_key=rec_pk + ['ch_name'])
+    structural = FakeTable([{**EXP_KEY, 'rec_name': 'M1_RR_Vessels_0', 'image_issue': None},
+                            {**EXP_KEY, 'rec_name': 'M1_RR_Vessels_1', 'image_issue': 'x.smp: OSError'}],
+                           primary_key=rec_pk, StackAverages=averages)
+    fields = ehdj.fetch_field_map(EXP_KEY, t['exp_history_table'], exp_history_field_table=t['exp_history_field_table'],
+                                  structural_recording_table=structural)
+    by_rec = fields[fields['status'] != 'response'].set_index('rec_names')
+    assert list(by_rec.loc['M1_RR_Vessels_0', 'images']) == ['wDataCh0']  # only the image channels
+    assert by_rec.loc['M1_RR_Vessels_0', 'image_source'] == 'StructuralRecording.StackAverages'
+    # in the table without image: the issue of the table, the file is not read again
+    assert by_rec.loc['M1_RR_Vessels_1', 'images'] is None
+    assert by_rec.loc['M1_RR_Vessels_1', 'image_issue'] == 'x.smp: OSError'
+    # not in the table: read from the file (here: no file)
+    assert by_rec.loc['M1_RR_outline1', 'image_issue'] == 'no file'
+    assert by_rec.loc['M1_RR_OD', 'image_rec'] == 'M1_RR_OD' and by_rec.loc['M1_RR_OD', 'image_issue'] == 'no file'

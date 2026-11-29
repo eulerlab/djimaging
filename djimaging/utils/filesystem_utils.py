@@ -6,12 +6,17 @@ import numpy as np
 
 
 def get_file_info_row(folder: str, filename: str, loc_mapper: dict, od_aliases: list, hr_aliases: list,
-                      ol_aliases: list, rm_aliases: list) -> dict:
+                      ol_aliases: list, rm_aliases: list, st_aliases: list | None = None) -> dict:
     """Parse a single filename and return a dictionary of extracted metadata.
 
     The function determines the file's ``kind`` (``'od'``, ``'hr'``,
-    ``'outline'``, or ``'response'``) and computes a ``mask_order`` score
+    ``'outline'``, ``'structure'``, or ``'response'``) and computes a ``mask_order`` score
     that controls which file is preferred when loading ROI masks.
+
+    The optic disk, the retinal outline and other structural recordings (``'structure'``, e.g. tile scans of blood
+    vessels) are not fields: they never become a Field or a Presentation. Outline and structure aliases also match
+    with a number suffix (``'outline3'``) and in any of the region, field and stimulus parts, so that numbered series
+    such as ``M1_RR_Vessels_0``, ``M1_RR_Vessels_1``, ... are recognised.
 
     Parameters
     ----------
@@ -31,6 +36,9 @@ def get_file_info_row(folder: str, filename: str, loc_mapper: dict, od_aliases: 
     rm_aliases : list
         List of alias strings identifying ROI-mask reference files, ordered
         by priority.
+    st_aliases : list | None, optional
+        List of alias strings identifying other structural recordings
+        (e.g. blood vessels). Default: none.
 
     Returns
     -------
@@ -46,6 +54,8 @@ def get_file_info_row(folder: str, filename: str, loc_mapper: dict, od_aliases: 
     """
     file_info = str(Path(filename).with_suffix('')).split('_')
     file_info_dict = {name: get_file_info_at_loc(file_info, loc) for name, loc in loc_mapper.items()}
+    od_aliases, hr_aliases, ol_aliases, st_aliases = (
+        [a for a in (aliases or []) if a] for aliases in (od_aliases, hr_aliases, ol_aliases, st_aliases))
     # Field or Stim are valid locations to place special field info like optic-disk
     if is_file_info_alias_match(file_info_dict, aliases=od_aliases, key_list=["region", "field", "stimulus"]):
         kind = 'od'
@@ -56,6 +66,10 @@ def get_file_info_row(folder: str, filename: str, loc_mapper: dict, od_aliases: 
     elif is_file_info_alias_match(
             file_info_dict, aliases=ol_aliases, key_list=["region", "field", "stimulus"], allow_num_suffix=True):
         kind = 'outline'
+        mask_order = len(rm_aliases) + 1
+    elif is_file_info_alias_match(
+            file_info_dict, aliases=st_aliases, key_list=["region", "field", "stimulus"], allow_num_suffix=True):
+        kind = 'structure'
         mask_order = len(rm_aliases) + 1
     else:
         if file_info_dict.get('stimulus', None) is not None:
@@ -92,7 +106,8 @@ def get_file_info_df(folder: str, user_dict: dict, from_raw_data: bool) -> pd.Da
     user_dict : dict
         User configuration dictionary containing alias and location settings.
         Expected keys include ``'opticdisk_alias'``, ``'highres_alias'``,
-        ``'outline_alias'``, ``'mask_alias'``, and any ``'*_loc'`` keys.
+        ``'outline_alias'``, ``'mask_alias'``, and any ``'*_loc'`` keys;
+        ``'structure_alias'`` is optional (UserInfo tables without it).
     from_raw_data : bool
         If True, look for ``.smp`` raw files; otherwise look for ``.h5`` files.
 
@@ -112,13 +127,14 @@ def get_file_info_df(folder: str, user_dict: dict, from_raw_data: bool) -> pd.Da
     hr_aliases = user_dict['highres_alias'].lower().split('_')
     ol_aliases = user_dict['outline_alias'].lower().split('_')
     rm_aliases = user_dict['mask_alias'].lower().split('_')
+    st_aliases = (user_dict.get('structure_alias') or '').lower().split('_')
 
     # Extract file information
     file_info_dicts = []
     for filename in filenames:
         try:
             file_info_dict = get_file_info_row(
-                folder, filename, loc_mapper, od_aliases, hr_aliases, ol_aliases, rm_aliases)
+                folder, filename, loc_mapper, od_aliases, hr_aliases, ol_aliases, rm_aliases, st_aliases)
         except Exception as e:
             warnings.warn(f"Error in file {filename}: {e}")
             continue

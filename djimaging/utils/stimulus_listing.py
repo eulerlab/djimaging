@@ -3,7 +3,7 @@
 A recording is **listed for stimulus S** if the stimulus part of its file name (position `stimulus_loc` of the
 UserInfo, compared case-insensitively) equals one of the `_`-separated aliases of S in the Stimulus table of the
 schema. A recording is **listed** if it is listed for at least one stimulus. Only `kind='response'` recordings can be
-listed: high resolution stacks, optic disk and outline recordings have no stimulus.
+listed: high resolution stacks, optic disk, outline and other structural recordings have no stimulus.
 
 Only listed recordings become Presentations, and everything with stimulus-specific data (Traces, PreprocessTraces,
 Snippets, Averages and all analyses) depends on Presentation. Recordings of unlisted (e.g. unpublished) stimuli are

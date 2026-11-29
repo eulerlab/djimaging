@@ -216,7 +216,7 @@ def test_timeline_labels_and_key(events):
     page = eh.render_html(events, None, dict(experiment='e', has_stim_log=True, clock_offset_s=60.))
     key = page[page.index("<div class='tkey'>"):]
     key = key[:key.index('</div></div>')]
-    assert 'Recordings (stimulus part of the file name)' in key and 'Stimuli (QDSpy stimulus file)' in key
+    assert 'Recordings (stimulus part of the file name, else kind)' in key and 'Stimuli (QDSpy stimulus file)' in key
     assert 'RGC_Chirp' in key and 'noise_adapt' in key  # explained abbreviations of the stimuli
     labels = re.findall(r"<text class='bl[^']*'[^>]*>([^<]+)</text>", page)
     rec_codes = eh._abbreviations(['chirp', 'wip'])  # recordings: stimulus part of the file name
@@ -318,10 +318,15 @@ def _field_recordings():
              absy=50., absz=20., pixel_size_um=1., nxpix=64, nypix=1, scan_type='xz'),
         dict(rec_name='SMP_C1_od', kind='od', field=None, rec_start=T0 - timedelta(minutes=5), absx=-1000.,
              absy=500., absz=0., scan_type='xy'),
-        dict(rec_name='SMP_C1_outline1', kind='outline', field='E1', rec_start=T0 + timedelta(minutes=4), absx=1000.,
-             absy=0., absz=0., scan_type='xy'),
-        dict(rec_name='SMP_C1_outline2', kind='outline', field='E2', rec_start=T0 + timedelta(minutes=5), absx=1000.,
-             absy=800., absz=0., scan_type='xy'),
+        dict(rec_name='SMP_C1_outline1', kind='outline', field='outline', rec_start=T0 + timedelta(minutes=4),
+             absx=1000., absy=0., absz=0., scan_type='xy'),
+        dict(rec_name='SMP_C1_outline2', kind='outline', field='outline', rec_start=T0 + timedelta(minutes=5),
+             absx=1000., absy=800., absz=0., scan_type='xy'),
+        # Tiles of a blood vessel scan: one series, the tile number is in the stimulus part of the name
+        dict(rec_name='SMP_C1_Vessels_0', kind='structure', field='Vessels', rec_start=T0 + timedelta(minutes=6),
+             absx=-500., absy=-500., absz=0., pixel_size_um=2., nxpix=128, nypix=128, scan_type='xy'),
+        dict(rec_name='SMP_C1_Vessels_1', kind='structure', field='Vessels', rec_start=T0 + timedelta(minutes=7),
+             absx=-250., absy=-500., absz=0., pixel_size_um=2., nxpix=128, nypix=128, scan_type='xy'),
     ]
     return pd.DataFrame(rows)
 
@@ -341,11 +346,45 @@ def test_build_fields():
     assert by_field.loc['GCL0', 'ventral_dorsal_pos_um'] == 100.
     assert pd.isna(by_field.loc['IPL1', 'retinal_source'])
     assert set(fields['status']) == set(eh.FIELD_STATUSES)
+    # Landmarks: one row per recording, with its own scan area; a tile series shares its label
+    vessels = fields[fields['status'] == 'landmark']
+    assert list(vessels['field']) == ['Vessels', 'Vessels']
+    assert list(vessels['rec_names']) == list(vessels['image_rec']) == ['SMP_C1_Vessels_0', 'SMP_C1_Vessels_1']
+    assert list(vessels['x_um']) == [-500., -250.] and set(vessels['width_um']) == {256.}
+    assert list(fields.loc[fields['status'] == 'outline', 'field']) == ['outline', 'outline']
+    assert by_field.loc['optic disc', 'image_rec'] == 'SMP_C1_od'  # image of the optic disc recording
 
+    fields.at[vessels.index[0], 'images'] = images
     page = eh.render_html(eh.build_events(_recordings(), None), None, dict(experiment='e'), fields=fields)
-    assert page.count('<image ') == 1 and 'data:image/png;base64,' in page
+    assert page.count('<image ') == 3 and 'data:image/png;base64,' in page  # GCL0 twice (with landmarks, fields only)
     assert 'D 100 µm, T 50 µm' in page and '>OD<' in page and '<polyline' in page
     assert "class='card response'" in page and "class='card structure'" in page
+    assert page.count("class='card landmark'") == 3  # optic disc, outline, Vessels
+    assert 'Vessels (landmark, n=2)' in page and "class='thumb'" in page
+    assert 'wDataCh0, with landmarks' in page and 'wDataCh0, fields only' in page
+
+
+def test_structural_recordings_have_no_stimulus():
+    """Tile series such as `M1_RR_Vessels_3` have a number in the stimulus part of the name: not a stimulus."""
+    recs = pd.DataFrame([
+        dict(rec_name=f'M1_RR_Vessels_{i}', kind='structure', field='Vessels/RR', stim_token=str(i), listed=False,
+             rec_start=T0 + timedelta(seconds=20 * i), rec_dur_s=1., absx=100. * i, absy=0., absz=0.,
+             pixel_size_um=1., nxpix=64, nypix=64, scan_type='xy') for i in range(3)] + [
+        dict(rec_name='M1_RR_Wings_0', kind='outline', field='Wings/RR', stim_token='0', listed=False,
+             rec_start=T0 + timedelta(minutes=2), rec_dur_s=1., absx=0., absy=0., absz=0.)])
+    events = eh.build_events(recs, None)
+    assert set(events['event']) == {'laser_scan'}  # no stimulus from the file name
+    assert events['stimulus'].isna().all() and set(events['field']) == {'Vessels/RR', 'Wings/RR'}
+    disp = eh.to_display(events)
+    assert set(disp['stimulus']) == set(disp['listed']) == {eh.NOT_APPLICABLE}
+    assert eh._timeline_codes(events)['laser_scan'] == {'outline': 'Ou', 'structure': 'St'}
+    assert not any('not linked to a field' in g for g in eh.experiment_gaps(events, dict(has_stim_log=False)))
+
+
+def test_landmark_label():
+    assert eh.landmark_label('od', 'OD/RR') == 'optic disc'
+    assert eh.landmark_label('structure', 'Vessels/RR') == 'Vessels/RR'
+    assert eh.landmark_label('outline', None) == 'outline'
 
 
 def test_field_image():

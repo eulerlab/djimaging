@@ -1,1 +1,2 @@
 from .exp_history import ExpHistoryTemplate, ExpHistoryFieldTemplate, ExpHistoryStimLogTemplate
+from .structural_recording import StructuralRecordingTemplate

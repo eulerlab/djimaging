@@ -14,8 +14,9 @@ Tables
 - **prior**: one row per recording, the exposure before the recording started (total, at this field, elsewhere).
 - **meta**: dict with experiment-level information (setup, stimulator, calibration, clock offset) and the known gaps.
 - **fields** (optional): one row per recorded field (all fields with a recording, also structure-only fields) and per
-  landmark (optic disc, outline), with stage position, scan area, retinal position (if known) and the field images
-  (`images`: {channel name: 2D array}), see `build_fields`. Shown as a field map in the HTML report.
+  landmark recording (optic disc, outline, other structural recordings such as blood vessel tiles), with stage
+  position, scan area, retinal position (if known) and the images (`images`: {channel name: 2D array}), see
+  `build_fields`. Shown as a field map in the HTML report.
 
 Reports are written to one folder per experiment (`export_experiment`), e.g. `<experiment folder>/exposure_history/`
 next to the .ini file. Existing files are never overwritten unless they are recognised as report files (`exists`).
@@ -81,15 +82,30 @@ PRIOR_COLUMNS = [
     'prior_fields', 'prior_stimuli_this_field', 'incomplete',
 ]
 
-# Field map: one row per field and landmark. `status`: 'response' (at least one response recording), 'structure'
-# (only structural recordings, e.g. high resolution stacks), 'optic_disc', 'outline'. Positions are stage positions.
+# Field map: one row per field and one per landmark recording. `status` of fields: 'response' (at least one response
+# recording), 'structure' (only structural recordings of the field, e.g. high resolution stacks). `status` of landmarks
+# (recordings that are not fields, see `UserInfo` aliases): 'optic_disc', 'outline', 'landmark' (other structural
+# recordings, e.g. blood vessel tiles); landmark rows of one series share their `field` label. Positions are stage
+# positions.
 FIELD_COLUMNS = [
     'field', 'status', 't_first', 'x_um', 'y_um', 'z_um', 'width_um', 'height_um', 'scan_type', 'angle_deg',
     'ventral_dorsal_pos_um', 'temporal_nasal_pos_um', 'retinal_source', 'n_response', 'n_structure', 'rec_names',
     'image_rec', 'image_source', 'image_issue',
 ]
-FIELD_STATUSES = ('response', 'structure', 'optic_disc', 'outline')
+FIELD_STATUSES = ('response', 'structure', 'optic_disc', 'outline', 'landmark')
+FIELD_ROW_STATUSES = ('response', 'structure')  # rows that are fields
+LANDMARK_KINDS = {'od': 'optic_disc', 'outline': 'outline', 'structure': 'landmark'}  # recording kind -> status
+NO_STIMULUS_KINDS = ('hr', 'od', 'outline', 'structure')  # recording kinds without a stimulus
 DEFAULT_IMAGE_CMAPS = {'wDataCh0': 'viridis', 'wDataCh1': 'Reds'}
+
+
+def landmark_label(kind: str, name_label: str | None) -> str:
+    """Label of a landmark recording that is not linked to a field: 'optic disc', else the field label of its file
+    name (shared by a series, e.g. `Vessels/RR` for `M1_RR_Vessels_0`, `M1_RR_Vessels_1`, ...), else its kind."""
+    if kind == 'od':
+        return 'optic disc'
+    return name_label if _notna(name_label) else kind
+
 
 # Report files of `export_experiment`; only these are ever written to a report folder
 GENERATOR = 'djimaging.utils.exposure_history'
@@ -214,7 +230,10 @@ def _laser_row(r: dict) -> dict:
         event='laser_scan', t_start=t_start, t_end=t_end, dur_s=dur, time_source='scanm' if t_start else UNKNOWN,
         rec_name=r['rec_name'], kind=r.get('kind'), field=r.get('field'),
         field_source='recording' if r.get('field') is not None else UNKNOWN,
-        stimulus=r.get('stim_token'), stim_name=r.get('stim_name') if _notna(r.get('stim_name')) else None,
+        # The stimulus part of the name of a recording without stimulus is not a stimulus (e.g. the tile number of
+        # `M1_RR_Vessels_3`), see `NO_STIMULUS_KINDS`
+        stimulus=r.get('stim_token') if r.get('kind') not in NO_STIMULUS_KINDS else None,
+        stim_name=r.get('stim_name') if _notna(r.get('stim_name')) else None,
         listed=listed,
         aborted=r.get('stopped_early'),
         x_um=pos[0], y_um=pos[1], z_um=pos[2], position_source='recording' if None not in pos else UNKNOWN,
@@ -576,7 +595,8 @@ _SCAN_TYPE_PREFERENCE = {'xy': 0, 'xyz': 1, 'xz': 2}
 
 def build_fields(recordings: pd.DataFrame, field_info: Mapping[str, Mapping] | None = None,
                  retinal: Mapping[str, tuple] | None = None) -> pd.DataFrame:
-    """One row per recorded field and per landmark (optic disc and outline recordings) of one experiment.
+    """One row per recorded field and per landmark recording (optic disc, outline and other structural recordings, see
+    `LANDMARK_KINDS`) of one experiment.
 
     Parameters
     ----------
@@ -596,7 +616,10 @@ def build_fields(recordings: pd.DataFrame, field_info: Mapping[str, Mapping] | N
         Columns `FIELD_COLUMNS` and `images` (None; filled from `field_info` or later). Fields in order of their first
         recording, then the landmarks. `status` is 'response' if the field has at least one response recording, else
         'structure'. The geometry is that of `image_rec`: the first xy recording (response recordings first), else
-        xyz, else xz recording.
+        xyz, else xz recording. Landmarks: one row per recording with its own geometry; `field` is the field label of
+        the recording (shared by a series, e.g. all tiles of `Vessels`), else 'outline' / 'structure'; optic discs
+        are named 'optic disc' (numbered if several). `image_rec` of a landmark is the recording itself (images are
+        loaded later, e.g. by `exposure_history_dj.fetch_field_map`).
     """
     field_info = field_info or {}
     retinal = retinal or {}
@@ -623,18 +646,20 @@ def build_fields(recordings: pd.DataFrame, field_info: Mapping[str, Mapping] | N
         row.update({k: v for k, v in dict(field_info.get(label, {})).items() if v is not None})
         rows.append(row)
 
-    for kind, status in (('od', 'optic_disc'), ('outline', 'outline')):
+    for kind, status in LANDMARK_KINDS.items():
         group = recs[recs['kind'] == kind]
         for i, r in enumerate(group.to_dict('records')):
             row = _geometry_row(r)
-            name = 'optic disc' if kind == 'od' else (r['field'] or 'outline')
-            row.update(field=f"{name} {i + 1}" if len(group) > 1 and kind == 'od' else name, status=status,
-                       t_first=r['rec_start'], n_response=0, n_structure=1, rec_names=r['rec_name'],
-                       image_rec=None, image_source=None, image_issue=None, images=None)
+            name = landmark_label(kind, r['field'])
+            if kind == 'od' and len(group) > 1:
+                name = f"{name} {i + 1}"
+            row.update(field=name, status=status, t_first=r['rec_start'], n_response=0, n_structure=1,
+                       rec_names=r['rec_name'], image_rec=r['rec_name'], image_source=None, image_issue=None,
+                       images=None)
             rows.append(row)
 
     for row in rows:
-        key = row['field'] if row['status'] in ('response', 'structure') else row['rec_names']
+        key = row['field'] if row['status'] in FIELD_ROW_STATUSES else row['rec_names']
         vd, tn, source = retinal.get(key, (None, None, None))
         row.update(ventral_dorsal_pos_um=_float(vd), temporal_nasal_pos_um=_float(tn),
                    retinal_source=source if _notna(vd) else None)
@@ -674,7 +699,7 @@ def to_display(df: pd.DataFrame) -> pd.DataFrame:
                 if col in out:
                     out.loc[mask, col] = NOT_APPLICABLE
     if 'kind' in out:  # recordings without a stimulus
-        no_stim = out['kind'].isin(['hr', 'od', 'outline'])
+        no_stim = out['kind'].isin(NO_STIMULUS_KINDS)
         for col in ('listed', 'stimulus', 'stim_name'):
             if col in out:
                 out.loc[no_stim & out[col].isna(), col] = NOT_APPLICABLE
@@ -958,11 +983,14 @@ svg text { fill:var(--fg); font-size:11px; } .legend span { margin-right:16px; f
 .maps figcaption { font-size:12px; color:var(--muted); }
 svg .grid { stroke:var(--line); stroke-width:1; } svg .lab { font-size:10px; }
 svg .ret { font-size:9px; fill:var(--muted); }
+svg text.lm { fill:var(--landmark); stroke:var(--bg); stroke-width:3px; paint-order:stroke; }
 .gallery { display:flex; flex-wrap:wrap; gap:10px; }
 .card { border:3px solid var(--line); border-radius:4px; padding:6px; font-size:11px; max-width:320px; }
 .card.response { border-color:var(--resp); } .card.structure { border-color:var(--struct); border-style:dashed; }
+.card.landmark { border-color:var(--landmark); border-style:dotted; }
 .card img { width:140px; height:auto; image-rendering:pixelated; margin-right:4px; vertical-align:top; }
 .card .ttl { font-weight:600; font-size:12px; } .card .noimg { color:var(--muted); }
+.card img.thumb { width:44px; margin:0 2px 2px 0; }
 textarea.paths { display:block; width:100%; box-sizing:border-box; margin:6px 0 10px; font:12px ui-monospace, monospace;
                  background:var(--head); color:var(--fg); border:1px solid var(--line); white-space:pre; }
 </style></head><body>"""
@@ -1063,7 +1091,7 @@ def _timeline_key(events: pd.DataFrame) -> str:
     """Explains the abbreviations in the timeline bars."""
     rows = []
     all_codes = _timeline_codes(events)
-    for event, color, what in [('laser_scan', 'laser', 'Recordings (stimulus part of the file name)'),
+    for event, color, what in [('laser_scan', 'laser', 'Recordings (stimulus part of the file name, else kind)'),
                                ('led_stimulus', 'led', 'Stimuli (QDSpy stimulus file)')]:
         codes = all_codes[event]
         if not codes:
@@ -1153,7 +1181,13 @@ _FIELD_NOTE = (
     "</span>. Image: stack average of the Field table, else of one recording read from file (time median; max "
     "projection for z-stacks). Images are drawn with the x index along +absx and the y index along +absy (as "
     "<code>Field.plot1</code>); the scan angle is ignored and the orientation relative to the stage is not verified. "
-    "xz scans are drawn as lines. Retinal positions (D/V: dorsal/ventral, N/T: nasal/temporal) are shown if known.")
+    "xz scans are drawn as lines. Retinal positions (D/V: dorsal/ventral, N/T: nasal/temporal) are shown if known. "
+    "<span style='color:var(--landmark)'>Landmarks</span> (recordings that are not fields, see the aliases in "
+    "UserInfo): optic disc, outline and other structural recordings (e.g. blood vessel tiles) are drawn with their "
+    "scan area and image (dotted border), one label per series, the optic disc centre as a circle (OD); the outline "
+    "is drawn as a dashed polygon "
+    "through the centres of its recordings in recording order. If there are landmarks, a second map shows only the "
+    "fields and the optic disc.")
 
 
 def _fields_section(fields: pd.DataFrame, image_cmaps: Mapping[str, str] | None = None) -> str:
@@ -1162,13 +1196,21 @@ def _fields_section(fields: pd.DataFrame, image_cmaps: Mapping[str, str] | None 
     channels = sorted({ch for imgs in images if isinstance(imgs, Mapping) for ch in imgs})
     uris = [{ch: _png_data_uri(img, cmaps.get(ch, 'gray')) for ch, img in imgs.items()}
             if isinstance(imgs, Mapping) else {} for imgs in images]
-    maps = [f"<figure>{_field_map_svg(fields, uris, ch)}<figcaption>{_e(ch or 'scan areas')}</figcaption></figure>"
-            for ch in (channels or [None])]
+    maps = []
+    is_landmark = ~fields['status'].isin(FIELD_ROW_STATUSES).to_numpy()
+    keep = ~fields['status'].isin(['outline', 'landmark']).to_numpy()  # second map: fields and optic disc centre
+    for ch in (channels or [None]):
+        caption = ch or 'scan areas'
+        maps.append(f"<figure>{_field_map_svg(fields, uris, ch)}<figcaption>{_e(caption)}"
+                    f"{', with landmarks' if is_landmark.any() else ''}</figcaption></figure>")
+        if is_landmark.any() and not is_landmark.all():
+            svg = _field_map_svg(fields[keep], [u for u, k in zip(uris, keep) if k], ch, od_area=False)
+            maps.append(f"<figure>{svg}<figcaption>{_e(caption)}, fields only</figcaption></figure>")
     shown = [c for c in FIELD_COLUMNS if c in fields and c != 't_first']
     return ''.join([
         "<section><h2>Fields</h2>", f"<p class='note'>{_FIELD_NOTE}</p>",
         "<div class='maps'>", *maps, "</div>",
-        "<h3>Field images</h3>", _field_gallery(fields, uris, channels),
+        "<h3>Field and landmark images</h3>", _field_gallery(fields, uris, channels),
         "<h3>Field table</h3>", _html_table(to_display(fields[shown])), "</section>"])
 
 
@@ -1202,13 +1244,13 @@ def _nice_step(span: float, n: int = 5) -> float:
 
 
 def _field_map_svg(fields: pd.DataFrame, uris: list[dict], ch: str | None, max_w: float = 600.,
-                   max_h: float = 600.) -> str:
+                   max_h: float = 600., od_area: bool = True) -> str:
     rows = [(r, u) for r, u in zip(fields.to_dict('records'), uris) if _notna(r['x_um']) and _notna(r['y_um'])]
     if len(rows) == 0:
         return "<p class='note'>No field with a known position.</p>"
-    is_field = [r['status'] in ('response', 'structure') for r, _ in rows]  # landmarks: centre only
-    half_w = [(_float(r['width_um']) or 0.) / 2 if f else 0. for (r, _), f in zip(rows, is_field)]
-    half_h = [(_float(r['height_um']) or 0.) / 2 if f else 0. for (r, _), f in zip(rows, is_field)]
+    has_area = [od_area or r['status'] != 'optic_disc' for r, _ in rows]  # od_area=False: optic disc centre only
+    half_w = [(_float(r['width_um']) or 0.) / 2 if f else 0. for (r, _), f in zip(rows, has_area)]
+    half_h = [(_float(r['height_um']) or 0.) / 2 if f else 0. for (r, _), f in zip(rows, has_area)]
     xs, ys = [r['x_um'] for r, _ in rows], [r['y_um'] for r, _ in rows]
     x0, x1 = min(x - w for x, w in zip(xs, half_w)), max(x + w for x, w in zip(xs, half_w))
     y0, y1 = min(y - h for y, h in zip(ys, half_h)), max(y + h for y, h in zip(ys, half_h))
@@ -1229,28 +1271,45 @@ def _field_map_svg(fields: pd.DataFrame, uris: list[dict], ch: str | None, max_w
     step = _nice_step(max(x1 - x0, y1 - y0))
     for t in np.arange(np.ceil(x0 / step) * step, x1, step):
         out.append(f"<line class='grid' x1='{px(t):.1f}' x2='{px(t):.1f}' y1='{top}' y2='{top + h_px:.1f}'/>"
-                   f"<text class='lab' x='{px(t):.1f}' y='{top + h_px + 12:.1f}' text-anchor='middle'>{t:.0f}</text>")
+                   f"<text class='lab' x='{px(t):.1f}' y='{top + h_px + 12:.1f}' text-anchor='middle'>"
+                   f"{t + 0.:.0f}</text>")  # + 0.: no '-0'
     for t in np.arange(np.ceil(y0 / step) * step, y1, step):
         out.append(f"<line class='grid' x1='{left}' x2='{left + w_px:.1f}' y1='{py(t):.1f}' y2='{py(t):.1f}'/>"
-                   f"<text class='lab' x='{left - 4}' y='{py(t) + 3:.1f}' text-anchor='end'>{t:.0f}</text>")
+                   f"<text class='lab' x='{left - 4}' y='{py(t) + 3:.1f}' text-anchor='end'>{t + 0.:.0f}</text>")
     out.append(f"<text x='{left + w_px / 2:.1f}' y='{top + h_px + 28:.1f}' text-anchor='middle'>absx [µm]</text>"
                f"<text x='12' y='{top + h_px / 2:.1f}' text-anchor='middle' "
                f"transform='rotate(-90 12 {top + h_px / 2:.1f})'>absy [µm]</text>")
 
-    outline = [(px(r['x_um']), py(r['y_um'])) for r, _ in rows if r['status'] == 'outline']
-    if len(outline) > 1:
-        pts = ' '.join(f"{x:.1f},{y:.1f}" for x, y in outline)
-        out.append(f"<polyline points='{pts}' fill='none' stroke='var(--landmark)' stroke-dasharray='2 3'/>")
-
-    for (r, u), hw, hh in zip(rows, half_w, half_h):
+    # Drawing order: landmark tiles below, then the outline, the fields, the optic disc and the landmark labels
+    items = list(zip(rows, half_w, half_h))
+    tiles = [it for it in items if it[0][0]['status'] in ('optic_disc', 'outline', 'landmark')]
+    for (r, u), hw, hh in tiles:
         tip = f"<title>{_e(_field_tip(r))}</title>"
         cx, cy = px(r['x_um']), py(r['y_um'])
-        if r['status'] in ('optic_disc', 'outline'):
-            radius = 6 if r['status'] == 'optic_disc' else 3
-            out.append(f"<g><circle cx='{cx:.1f}' cy='{cy:.1f}' r='{radius}' fill='none' stroke='var(--landmark)' "
+        if hw > 0 and hh > 0:
+            x, y, w, h = cx - hw * scale, cy - hh * scale, 2 * hw * scale, 2 * hh * scale
+            img = (f"<image href='{u[ch]}' x='{x:.1f}' y='{y:.1f}' width='{w:.1f}' height='{h:.1f}' "
+                   f"preserveAspectRatio='none' style='image-rendering:pixelated'/>") if ch in u else ''
+            out.append(f"<g>{img}<rect x='{x:.1f}' y='{y:.1f}' width='{w:.1f}' height='{h:.1f}' fill='none' "
+                       f"stroke='var(--landmark)' stroke-width='1' stroke-dasharray='1 2'/>{tip}</g>")
+        else:
+            out.append(f"<g><circle cx='{cx:.1f}' cy='{cy:.1f}' r='3' fill='none' stroke='var(--landmark)' "
                        f"stroke-width='2'/>{tip}</g>")
-            if r['status'] == 'optic_disc':
-                out.append(f"<text class='lab' x='{cx + 8:.1f}' y='{cy + 3:.1f}'>OD</text>")
+
+    # Outline: in recording order (as `OutlineAbs`: the numbers of the recordings follow the retinal edge)
+    for label in _unique(r['field'] for (r, _), *_ in items if r['status'] == 'outline'):
+        pts = _unique((r['x_um'], r['y_um']) for (r, _), *_ in items
+                      if r['status'] == 'outline' and r['field'] == label)
+        if len(pts) > 1:
+            shape = 'polygon' if len(pts) > 2 else 'polyline'
+            pts = ' '.join(f"{px(x):.1f},{py(y):.1f}" for x, y in pts)
+            out.append(f"<{shape} points='{pts}' fill='none' stroke='var(--landmark)' stroke-width='1.5' "
+                       f"stroke-dasharray='4 3'/>")
+
+    for (r, u), hw, hh in items:
+        tip = f"<title>{_e(_field_tip(r))}</title>"
+        cx, cy = px(r['x_um']), py(r['y_um'])
+        if r['status'] not in FIELD_ROW_STATUSES:
             continue
         color = 'var(--resp)' if r['status'] == 'response' else 'var(--struct)'
         dash = '' if r['status'] == 'response' else " stroke-dasharray='4 2'"
@@ -1274,6 +1333,24 @@ def _field_map_svg(fields: pd.DataFrame, uris: list[dict], ch: str | None, max_w
             y_ret = (cy + hh * scale + 10) if hh > 0 else cy + 12
             out.append(f"<text class='ret' x='{cx:.1f}' y='{y_ret:.1f}' text-anchor='middle'>"
                        f"{_e(_retinal_text(r))}</text>")
+
+    for (r, _), _hw, _hh in items:
+        if r['status'] == 'optic_disc':
+            cx, cy = px(r['x_um']), py(r['y_um'])
+            out.append(f"<g><circle cx='{cx:.1f}' cy='{cy:.1f}' r='6' fill='none' stroke='var(--landmark)' "
+                       f"stroke-width='2'/><title>{_e(_field_tip(r))}</title></g>"
+                       f"<text class='lab' x='{cx + 8:.1f}' y='{cy + 3:.1f}'>OD</text>")
+
+    # One label per landmark series, above its topmost recording
+    for status in ('outline', 'landmark'):
+        series = [(r, hh) for (r, _), _hw, hh in tiles if r['status'] == status]
+        for label in _unique(r['field'] for r, _ in series):
+            members = [(r, hh) for r, hh in series if r['field'] == label]
+            x_mean = float(np.mean([r['x_um'] for r, _ in members]))
+            y_top = max(r['y_um'] + hh for r, hh in members)
+            text = f"{label} ({status}, n={len(members)})"
+            out.append(f"<text class='lab lm' x='{px(x_mean):.1f}' y='{py(y_top) - 4:.1f}' "
+                       f"text-anchor='middle'>{_e(text)}</text>")
     out.append("</svg>")
     return ''.join(out)
 
@@ -1295,7 +1372,40 @@ def _field_gallery(fields: pd.DataFrame, uris: list[dict], channels: list[str]) 
             f"<div class='card {r['status']}' title='{_e(_field_tip(r))}'><div class='ttl'>{_e(r['field'])}</div>"
             f"{r['status']}, {_e(r['scan_type'] or UNKNOWN)}, {r['n_response']} response / "
             f"{r['n_structure']} other recording(s)<br>{_e(pos)}{ret}<br>{imgs}</div>")
+    cards += _landmark_cards(fields, uris, channels)
     return f"<div class='gallery'>{''.join(cards)}</div>" if cards else "<p class='note'>No field.</p>"
+
+
+def _landmark_cards(fields: pd.DataFrame, uris: list[dict], channels: list[str], max_thumbs: int = 12) -> list[str]:
+    """One card per landmark series (rows with the same status and `field` label): number of recordings, stage
+    range and thumbnails of the first channel with an image."""
+    records = [(r, u) for r, u in zip(fields.to_dict('records'), uris) if r['status'] not in FIELD_ROW_STATUSES]
+    cards = []
+    for status in ('optic_disc', 'outline', 'landmark'):
+        series = [(r, u) for r, u in records if r['status'] == status]
+        for label in _unique(r['field'] for r, _ in series):
+            members = [(r, u) for r, u in series if r['field'] == label]
+            xs = [r['x_um'] for r, _ in members if _notna(r['x_um'])]
+            ys = [r['y_um'] for r, _ in members if _notna(r['y_um'])]
+            if xs and ys:
+                pos = (f"stage x={min(xs):.0f}..{max(xs):.0f}, y={min(ys):.0f}..{max(ys):.0f} µm" if len(members) > 1
+                       else f"stage x={xs[0]:.0f}, y={ys[0]:.0f}, z={_fmt(members[0][0]['z_um'])} µm")
+            else:
+                pos = 'stage position unknown'
+            ch = next((c for c in channels if any(c in u for _, u in members)), None)
+            thumbs = ''.join(f"<img class='thumb' src='{u[ch]}' alt='{_e(r['rec_names'])}' "
+                             f"title='{_e(r['rec_names'])}'>" for r, u in members[:max_thumbs] if ch in u)
+            if len(members) > max_thumbs and thumbs:
+                thumbs += f"<span class='noimg'>+{len(members) - max_thumbs} more</span>"
+            names = [r['rec_names'] for r, _ in members]
+            recs = names[0] if len(names) == 1 else f"{names[0]} .. {names[-1]}"
+            issues = _unique(r['image_issue'] for r, _ in members if r.get('image_issue'))
+            issue = f"<div class='noimg'>{len(issues)} image issue(s): {_e(issues[0])}</div>" if issues else ''
+            cards.append(
+                f"<div class='card landmark'><div class='ttl'>{_e(label)}</div>"
+                f"{status.replace('_', ' ')}, {len(members)} recording(s): {_e(recs)}<br>{_e(pos)}<br>{thumbs}"
+                f"{issue}</div>")
+    return cards
 
 
 def _png_data_uri(img, cmap: str = 'gray', gamma: float = 0.5) -> str:

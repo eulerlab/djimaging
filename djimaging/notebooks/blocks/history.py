@@ -42,6 +42,26 @@ ExpHistoryField().populate(display_progress=True, processes=5)
 ExpHistoryField.Recording()
 
 # %% [markdown]
+# ## Structural recordings
+#
+# Recordings that are not fields: the optic disc (`opticdisk_alias` of `UserInfo`), the retinal outline
+# (`outline_alias`) and other structures, e.g. the tiles of a blood vessel scan (`structure_alias`). They never become
+# a `Field` or a `Presentation`. The optic disc position used by the location tables stays in `OpticDisk`; here are
+# the images of all optic disc recordings (series 'optic disc').
+# `StructuralRecording` stores per recording its series (e.g. `Vessels/RR` for `M1_RR_Vessels_0`, `M1_RR_Vessels_1`,
+# ...), its number in the series and its image (`StackAverages`, from the .h5 file, else the .smp file). Stage position
+# and scan area are in `ExpHistory.Recording`. If recordings are missing, check the aliases in `UserInfo` and the
+# `kind` in `ExpHistory.Recording`.
+
+# %%
+StructuralRecording().populate(display_progress=True, processes=5)
+StructuralRecording()
+
+# %%
+if len(StructuralRecording()) > 0:
+    StructuralRecording().plot_series()
+
+# %% [markdown]
 # ## Stimulus logs (QDSpy)
 #
 # The folders with the QDSpy log files of the setups (default: the setup log folders of the lab in the reference store;
@@ -140,6 +160,7 @@ exposure_tables = dict(
 )
 field_map_kwargs = dict(
     retinal_location_table=globals().get('RetinalFieldLocation'),
+    structural_recording_table=StructuralRecording,  # Images of the outline and other structural recordings
     images_from_files=True,  # Images of fields that are not in Field (structure only) from their files (slower)
 )
 

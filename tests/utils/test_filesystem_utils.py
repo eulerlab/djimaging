@@ -14,7 +14,7 @@ USER_DICT = dict(
     animal_loc=1, region_loc=2, field_loc=3, stimulus_loc=4, cond1_loc=5, cond2_loc=None,
 )
 ALIASES = dict(od_aliases=['od', 'opticdisk'], hr_aliases=['hr', 'highres'], ol_aliases=['outline', 'edge'],
-               rm_aliases=['chirp', 'mb', 'dn'])
+               rm_aliases=['chirp', 'mb', 'dn'], st_aliases=['vessels', 'structure'])
 
 
 def _row(filename, loc_mapper=None):
@@ -55,13 +55,27 @@ def test_get_file_info_row_condition_penalties_add_up():
     ('SMP_M1_LR_outline3.h5', 'outline'),  # numbered outline
     ('SMP_M1_LR_GCL0_Edge.h5', 'outline'),
     ('SMP_M1_LR_GCL0_outlines.h5', 'response'),  # suffix that is not a number
-    ('SMP_M1_LR_GCL0_hr2.h5', 'response'),  # numbers only allowed for outlines
+    ('SMP_M1_LR_GCL0_hr2.h5', 'response'),  # numbers only allowed for outlines and other structures
+    ('SMP_M1_RR_Vessels_3.h5', 'structure'),  # tile series: alias in the field part, tile number as stimulus
+    ('SMP_M1_RR_GCL0_vessels2.h5', 'structure'),  # numbered structure
+    ('SMP_M1_RR_Vessel_3.h5', 'response'),  # not an alias
 ])
 def test_get_file_info_row_kind(filename, kind):
     row = _row(filename)
     assert row['kind'] == kind
     if kind != 'response':
         assert row['mask_order'] == 4.  # after all mask aliases
+
+
+def test_get_file_info_row_without_structure_aliases():
+    aliases = {k: v for k, v in ALIASES.items() if k != 'st_aliases'}
+    row = fu.get_file_info_row('folder', 'SMP_M1_RR_Vessels_3.h5', dict(animal=1, region=2, field=3, stimulus=4),
+                               **aliases)
+    assert row['kind'] == 'response'
+    # empty aliases (e.g. an empty UserInfo alias) never match
+    row = fu.get_file_info_row('folder', 'SMP_M1__GCL0_chirp.h5', dict(animal=1, region=2, field=3, stimulus=4),
+                               **dict(aliases, od_aliases=[''], st_aliases=['']))
+    assert row['kind'] == 'response'
 
 
 def test_get_file_info_row_without_stimulus():
@@ -96,6 +110,16 @@ def test_get_file_info_df_raw_shifts_locations(tmp_path):
     assert sorted(df.stimulus) == ['MB', 'chirp']
     assert set(df.field) == {'GCL0'}
     assert set(df.animal) == {'M1'}
+
+
+def test_get_file_info_df_structure_alias(tmp_path):
+    for name in ['SMP_M1_LR_GCL0_chirp.h5', 'SMP_M1_LR_Vessels_0.h5', 'SMP_M1_LR_Vessels_1.h5']:
+        (tmp_path / name).write_text('')
+    df = fu.get_file_info_df(str(tmp_path), dict(USER_DICT, structure_alias='vessels'), from_raw_data=False)
+    assert sorted(df.kind) == ['response', 'structure', 'structure']
+    # UserInfo without `structure_alias`: as before, the tiles look like response recordings
+    df = fu.get_file_info_df(str(tmp_path), USER_DICT, from_raw_data=False)
+    assert set(df.kind) == {'response'}
 
 
 def test_get_file_info_df_empty(tmp_path):

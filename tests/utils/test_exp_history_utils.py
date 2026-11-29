@@ -13,7 +13,7 @@ USER = dict(
     datatype_loc=0, animal_loc=1, region_loc=2, field_loc=3, stimulus_loc=4, cond1_loc=5,
     cond2_loc=None, cond3_loc=None,
     opticdisk_alias='od_opticdisk_opticdisc', highres_alias='hq_hr_highresolution_512',
-    outline_alias='outline_edge', mask_alias='chirp_mb_movingbar')
+    outline_alias='outline_edge', mask_alias='chirp_mb_movingbar', structure_alias='structure_vessel_vessels')
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -250,6 +250,10 @@ def test_parse_recording_name():
                ('response', 'GCL0', 'chirp', 'LR', 'C1')
     assert ehu.parse_recording_name('/e/Raw/M1_LR_GCL0_HR.smp', USER)['kind'] == 'hr'
     assert ehu.parse_recording_name('/e/Raw/M1_RR_OpticDisc.smp', USER)['kind'] == 'od'
+    vessels = ehu.parse_recording_name('/e/Raw/M1_RR_Vessels_12.smp', USER)
+    assert (vessels['kind'], vessels['field'], vessels['stimulus']) == ('structure', 'Vessels', '12')
+    no_alias = {k: v for k, v in USER.items() if k != 'structure_alias'}  # UserInfo without structure_alias
+    assert ehu.parse_recording_name('/e/Raw/M1_RR_Vessels_12.smp', no_alias)['kind'] == 'response'
     unknown = ehu.parse_recording_name('/e/Raw/M1_LR.smp', USER)  # no field or stimulus: does not raise
     assert unknown['kind'] == 'unknown' and unknown['field'] is None and unknown['region'] == 'LR'
 
@@ -505,3 +509,47 @@ def test_assign_stimuli_to_experiments_single_experiment_and_no_match():
     assert [x[0] for x in a] == ['recording', 'recording', 'in_session', 'outside']
     offset, a = ehu.assign_stimuli_to_experiments({'A': ([], [])}, 'A', [1., 2.])
     assert offset is None and [x[0] for x in a] == ['in_session'] * 2
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Structural recordings
+# ----------------------------------------------------------------------------------------------------------------------
+def test_series_token():
+    assert ehu.series_token('Edge12', ['outline', 'edge']) == ('Edge', 12)
+    assert ehu.series_token('GCL0', ['outline', 'edge']) == ('GCL0', None)
+    assert ehu.series_token('Vessels', ['vessels']) == ('Vessels', None)
+    assert ehu.series_token('12', ['']) == ('12', None)
+
+
+def test_landmark_aliases():
+    assert ehu.landmark_aliases(USER) == dict(outline=['outline', 'edge'], structure=['structure', 'vessel', 'vessels'])
+    assert ehu.landmark_aliases({}) == dict(outline=[], structure=[])
+
+
+@pytest.mark.parametrize('name, expected', [
+    ('M1_RR_Vessels_12', ('Vessels/RR', 12)),  # number in the stimulus part
+    ('M1_RR_outline3', ('outline/RR', 3)),  # numbered alias in the field part
+    ('M1_LR_GCL0_Edge', ('GCL0/LR', None)),  # alias in the stimulus part: label of the field
+    ('M1_RR_GCL0_Chirp', ('GCL0/RR', None)),  # not structural: plain field label
+])
+def test_structural_series(name, expected):
+    info = ehu.parse_recording_name(f'/e/Raw/{name}.smp', USER)
+    assert ehu.structural_series(info, info['kind'], ehu.landmark_aliases(USER), ['field', 'region']) == expected
+
+
+def test_structural_series_without_field_part():
+    assert ehu.structural_series(None, 'structure', {}, ['field']) == (None, None)
+    assert ehu.structural_series(dict(field=None), 'structure', {}, ['field']) == (None, None)
+    # missing parts get the Field defaults
+    assert ehu.structural_series(dict(field='Vessels', stimulus='0'), 'structure', {},
+                                 ['field', 'region', 'cond1']) == ('Vessels/control', 0)
+
+
+def test_recording_images(synthetic_pre_dir):
+    filepath = str(sorted(synthetic_pre_dir.glob('*.h5'))[0])
+    imgs, source, issue = ehu.recording_images(filepath, None, 'xy', channels=('wDataCh0', 'wDataCh1'), store=None)
+    assert source == 'h5' and issue is None and sorted(imgs) == ['wDataCh0', 'wDataCh1']
+    assert imgs['wDataCh0'].ndim == 2
+    imgs, source, issue = ehu.recording_images(filepath, None, 'xy', channels=('missing',), store=None)
+    assert imgs is None and source is None and 'no channel' in issue
+    assert ehu.recording_images(None, float('nan'), 'xy', store=None) == (None, None, 'no file')

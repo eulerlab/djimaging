@@ -29,7 +29,8 @@ BLOCKS = {
         extras=['autorois']),  # AutoROIs and the ROI canvas in 02_roi_masks
     'history': dict(
         description='Experiment history, independent of stimuli: ExpHistory (every recording of every experiment), '
-                    'ExpHistoryField, ExpHistoryStimLog, QdsPyLogFile, QdsPyLog',
+                    'ExpHistoryField, StructuralRecording (outline and other structures, e.g. blood vessels), '
+                    'ExpHistoryStimLog, QdsPyLogFile, QdsPyLog',
         requires=['core'],
         notebook='setup'),
     'motion': dict(
