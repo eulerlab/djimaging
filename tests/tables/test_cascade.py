@@ -324,3 +324,89 @@ def test_cascade_spikes_populate_passes_cascade_per_params_id(tmp_path, monkeypa
 def test_module_imports_no_cascade_package():
     # the optional cascade2p package is only imported inside populate
     assert not hasattr(cascade_mod, 'cascade2p')
+
+
+# ---------------------------------------------------------------- Cascade provenance (commit, issue #90 check)
+
+_OLD_UTILS = '''
+def preprocess_traces(traces, before_frac, window_size):
+    start = int(before_frac * window_size -1)
+    return start
+'''
+_NEW_UTILS = _OLD_UTILS.replace(' -1)', ')')
+
+
+def _install_fake_cascade_utils(tmp_path, monkeypatch, source):
+    pkg = tmp_path / 'pkg' / 'cascade2p'
+    pkg.mkdir(parents=True)
+    (pkg / '__init__.py').write_text('')
+    (pkg / 'utils.py').write_text(source)
+    monkeypatch.setattr(sys, 'path', [str(tmp_path / 'pkg')] + list(sys.path))
+    for name in ('cascade2p', 'cascade2p.utils'):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+
+
+@pytest.mark.parametrize('source, expected', [(_OLD_UTILS, True), (_NEW_UTILS, False)])
+def test_cascade_has_off_by_one_bug(tmp_path, monkeypatch, source, expected):
+    _install_fake_cascade_utils(tmp_path, monkeypatch, source)
+    assert cascade_mod.cascade_has_off_by_one_bug() is expected
+
+
+def test_cascade_has_off_by_one_bug_unknown_without_package(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'cascade2p', types.ModuleType('cascade2p'))
+    monkeypatch.delitem(sys.modules, 'cascade2p.utils', raising=False)
+    assert cascade_mod.cascade_has_off_by_one_bug() is None
+
+
+def test_get_cascade_commit(tmp_path):
+    import subprocess
+    repo = tmp_path / 'Cascade'
+    repo.mkdir()
+    git = ['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
+    try:
+        subprocess.run(git + ['init', '-q'], check=True)
+        subprocess.run(git + ['commit', '-q', '--allow-empty', '-m', 'x'], check=True)
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip('git not available')
+    head = subprocess.run(git + ['rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+    assert cascade_mod.get_cascade_commit(repo) == head
+
+
+def test_get_cascade_commit_missing_folder(tmp_path):
+    assert cascade_mod.get_cascade_commit(tmp_path / 'does_not_exist') is None
+
+
+def test_cascade_spikes_make_stores_commit():
+    table = _spikes_table([np.zeros(5, dtype=np.float32)], [1])
+    table.make(dict(field='f'), cascade_models_path='/m', cascade=_FakeCascade(), cascade_commit='a' * 40)
+    assert table.inserted[0]['cascade_commit'] == 'a' * 40
+    table = _spikes_table([np.zeros(5, dtype=np.float32)], [1])
+    table.make(dict(field='f'), cascade_models_path='/m', cascade=_FakeCascade())
+    assert table.inserted[0]['cascade_commit'] == ''
+
+
+@pytest.mark.parametrize('source, warns', [(_OLD_UTILS, True), (_NEW_UTILS, False)])
+def test_cascade_spikes_populate_warns_and_passes_commit(tmp_path, monkeypatch, source, warns):
+    import warnings
+    _install_fake_cascade_utils(tmp_path, monkeypatch, source)
+    pkg = sys.modules.setdefault('cascade2p', __import__('cascade2p'))
+    monkeypatch.setattr(pkg, 'checks', types.SimpleNamespace(check_packages=lambda: None), raising=False)
+    monkeypatch.setattr(pkg, 'cascade', types.SimpleNamespace(predict=None), raising=False)
+    monkeypatch.setattr(cascade_mod, 'get_cascade_commit', lambda folder: 'b' * 40)
+    folder = tmp_path / 'Cascade'
+    folder.mkdir()
+
+    class Spikes(CascadeSpikesTemplate):
+        cascade_params_table = class_rel([dict(cascade_params_id=1, cascade_folder=str(folder),
+                                               cascade_model_subfolder='Pretrained_models')])
+
+    calls = []
+    monkeypatch.setattr(dj.Computed, 'populate',
+                        lambda self, *restr, make_kwargs=None, **kw: calls.append(make_kwargs), raising=False)
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter('always')
+        Spikes().populate()
+    assert any('issue #90' in str(w.message) for w in rec) is warns
+    assert calls[0]['cascade_commit'] == 'b' * 40
+    with pytest.raises(ValueError, match='cascade_commit'):
+        Spikes().populate(make_kwargs=dict(cascade_commit='x'))
