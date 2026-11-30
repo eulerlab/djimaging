@@ -34,6 +34,11 @@ def fit_rf_model(srf, kind='gaussian', polarity=None, center=None):
 
     xx, yy = np.meshgrid(np.arange(0, srf.shape[1]), np.arange(0, srf.shape[0]))
 
+    # The fitter's tolerance is absolute: fit the sRF at unit scale, and rescale fits and amplitudes afterwards
+    scale = np.max(np.abs(srf))
+    scale = scale if np.isfinite(scale) and scale > 0 else 1.
+    srf_unscaled, srf = srf, srf / scale
+
     if polarity is None:
         polarities = tuple(polarity_i for polarity_i in (-1, 1) if np.any(polarity_i * srf > 0))
     else:
@@ -54,9 +59,10 @@ def fit_rf_model(srf, kind='gaussian', polarity=None, center=None):
             warnings.simplefilter("ignore")
             model_i = SLSQPLSQFitter()(model=model_i, x=xx, y=yy, z=srf, verblevel=0)
 
-        model_i_params = {k: v for k, v in zip(model_i.param_names, model_i.param_sets.flatten())}
-        model_i_fit = model_i(xx, yy)
-        qi_i = compute_explained_rf(srf, model_i_fit)
+        model_i_params = {k: v * scale if k.startswith('amplitude') else v
+                          for k, v in zip(model_i.param_names, model_i.param_sets.flatten())}
+        model_i_fit = model_i(xx, yy) * scale
+        qi_i = compute_explained_rf(srf_unscaled, model_i_fit)
 
         if qi_i > qi:
             model, model_fit, model_params, qi = model_i, model_i_fit, model_i_params, qi_i
@@ -64,8 +70,10 @@ def fit_rf_model(srf, kind='gaussian', polarity=None, center=None):
     if kind == 'gauss' or kind == 'gaussian':
         return model_fit, model_params, qi
     elif kind == 'dog':
-        model_c_fit = model[0](xx, yy)
-        model_s_fit = -model[1](xx, yy)
+        if model is None:  # Nothing was fitted, e.g. an all-zero sRF
+            return None, None, None, None, 0, qi
+        model_c_fit = model[0](xx, yy) * scale
+        model_s_fit = -model[1](xx, yy) * scale
         eff_polarity = int(np.sign(model(model_params['x_mean_0'], model_params['y_mean_0'])))
 
         return model_fit, model_c_fit, model_s_fit, model_params, eff_polarity, qi
@@ -141,9 +149,13 @@ def srf_gauss_model(srf, polarity=None, center=None):
     else:
         fixed_params = dict()
 
+    # Unbounded stddevs can collapse to 0 (amplitude 0) for noisy RFs; same bounds as the DoG center
+    stdlim = (0.1 * std0, 10. * std0)
+
     model = Gaussian2D(
         amplitude=amp0, x_mean=x0, y_mean=y0, x_stddev=std0, y_stddev=std0,
-        bounds={'amplitude': amplim, 'x_mean': xlim, 'y_mean': ylim}, fixed=fixed_params)
+        bounds={'amplitude': amplim, 'x_mean': xlim, 'y_mean': ylim, 'x_stddev': stdlim, 'y_stddev': stdlim},
+        fixed=fixed_params)
 
     return model
 

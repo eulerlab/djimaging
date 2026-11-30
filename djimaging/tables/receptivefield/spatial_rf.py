@@ -178,7 +178,9 @@ class FitDoG2DRFTemplate(dj.Computed):
         srf_fit, srf_center_fit, srf_surround_fit, srf_params, eff_polarity, qi = fit_rf_model(
             srf, kind='dog', polarity=self._polarity)
 
-        if (self._polarity is None) or (eff_polarity == self._polarity):
+        if srf_fit is None:
+            srf_eff_center = np.zeros_like(srf)
+        elif (self._polarity is None) or (eff_polarity == self._polarity):
             srf_eff_center = eff_polarity * np.clip(eff_polarity * srf_fit, 0, None)
         else:
             srf_eff_center = np.zeros_like(srf_fit)
