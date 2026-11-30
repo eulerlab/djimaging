@@ -121,7 +121,6 @@ def test_gauss_make_noisy_rfs_fit_reliably():
             _assert_gauss_close(table.inserted[0], amp)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: Gauss fit depends on the sRF scale; small sRFs stay at the initial guess")
 @pytest.mark.parametrize('amp', [1e-3, 1e-2])
 def test_gauss_make_is_scale_invariant(amp):
     srf = _gauss(12.3, 8.7, 2., 3., amp)
@@ -265,7 +264,6 @@ def test_dog_make_mismatching_fixed_polarity_on_off_rf():
         assert entry['rf_qidx'] < 0.5
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: DoG fit depends on the sRF scale; small sRFs are not fitted")
 def test_dog_make_is_scale_invariant():
     amp = 1e-2
     srf = _dog(amp)
