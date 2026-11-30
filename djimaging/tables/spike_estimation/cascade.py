@@ -397,10 +397,10 @@ def compute_dff(trace, q_lower=2.5, q_upper=80.):
     trace_upper = np.percentile(trace, q_upper)
 
     # Compute the change in fluorescence (ΔF)
-    delta_fluorescence = trace - trace_lower
+    trace = trace - trace_lower
 
     # Compute ΔF/F
     if trace_upper - trace_lower > 0.:
-        trace = delta_fluorescence / float(trace_upper - trace_lower)
+        trace = trace / float(trace_upper - trace_lower)
 
     return trace

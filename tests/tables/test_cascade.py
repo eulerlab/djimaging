@@ -73,7 +73,6 @@ def test_compute_dff_does_not_modify_input_and_accepts_list_and_int():
     np.testing.assert_allclose(compute_dff(list(trace)), dff)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: constant trace returns the raw values instead of dF = trace - F0 = 0")
 def test_compute_dff_constant_trace_is_zero():
     np.testing.assert_allclose(compute_dff(np.full(20, 4.)), 0.)
 
