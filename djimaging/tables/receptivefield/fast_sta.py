@@ -725,9 +725,9 @@ class FastStaTemplate(dj.Computed):
 
 class FastStaQualityTemplate(dj.Computed):
     database = ""
-    # Duration (in seconds) at the acausal end of rf_time used as the noise/baseline region.
-    # For shift <= 0 (filter into the past), this is the most-future portion of rf_time,
-    # which should contain no stimulus-driven signal.
+    # Duration (in seconds) at the acausal end of rf_time (lags > 0) used as the noise/baseline region,
+    # which should contain no stimulus-driven signal. Without acausal lags (filter_dur_s_future=0),
+    # there is no baseline and snr, peak_z and noise_std are NULL.
     _baseline_dur_s = 0.1
 
     @property
@@ -739,7 +739,7 @@ class FastStaQualityTemplate(dj.Computed):
         snr = NULL : float32       # peak_z / expected max|z| under pure noise (size-invariant)
         peak_amplitude = NULL: float32   # max(|rf|) over all space and time
         peak_z = NULL : float32    # peak_amplitude / noise_std
-        noise_std : float32        # std of rf pooled over all pixels within the baseline window
+        noise_std = NULL : float32 # std of rf pooled over all pixels within the baseline window
         n_baseline_frames: int64  # non-negative number of time bins used as baseline
         """
         return definition
@@ -758,18 +758,21 @@ class FastStaQualityTemplate(dj.Computed):
         rf_flat = rf.reshape(T, -1)  # (T, S); S == 1 if rf was 1D
         S = rf_flat.shape[1]
 
-        # Determine baseline region: acausal end of rf_time.
+        # Determine baseline region: acausal end of rf_time (lags > 0).
         # rf_time is ordered from past to future, so the most-future bins are at the end.
-        dt = np.median(np.diff(rf_time))
-        n_baseline = max(1, int(round(self._baseline_dur_s / dt)))
-        n_baseline = min(n_baseline, T - 1)  # leave at least one signal frame
+        n_acausal = min(int(np.sum(np.asarray(rf_time) > 0)), T - 1)  # leave at least one signal frame
+        if n_acausal > 0:
+            dt = np.median(np.diff(rf_time))
+            n_baseline = min(max(1, int(round(self._baseline_dur_s / dt))), n_acausal)
+        else:
+            n_baseline = 0
+            warnings.warn(f'No acausal lags (rf_time > 0) for baseline, snr is NULL for key={key}')
 
         # Pooled noise estimate across ALL spatial locations in the acausal tail.
         # This decouples noise estimation from pixel selection and makes the
         # estimate stable and (asymptotically) invariant to adding noise-only
         # pixels via spatial padding outside the RF.
-        baseline = rf_flat[-n_baseline:, :]  # (n_baseline, S)
-        noise_std = float(np.std(baseline))
+        noise_std = float(np.std(rf_flat[-n_baseline:, :])) if n_baseline > 0 else None
 
         # Raw peak across all space and time.
         peak = float(np.max(np.abs(rf_flat)))
@@ -779,7 +782,7 @@ class FastStaQualityTemplate(dj.Computed):
         # the raw peak-z by this expected null peak yields a statistic whose null
         # distribution is roughly centered at 1 regardless of S (and T), so
         # padding the stimulus with noise-only pixels no longer inflates SNR.
-        if noise_std > 0:
+        if noise_std is not None and noise_std > 0:
             peak_z = peak / noise_std
             null_peak = np.sqrt(2.0 * np.log(max(T * S, 2)))
             snr = peak_z / null_peak
@@ -837,8 +840,9 @@ class FastStaQualityTemplate(dj.Computed):
             ax.plot(rf_time, rf_flat[:, i], color=colors[i], lw=1)
 
         # Shade baseline region (last n_baseline frames, matching the make() logic)
-        ax.axvspan(rf_time[-n_baseline], rf_time[-1], color='gray', alpha=0.2,
-                   label=f'baseline ({n_baseline} frames)')
+        if n_baseline > 0:
+            ax.axvspan(rf_time[-n_baseline], rf_time[-1], color='gray', alpha=0.2,
+                       label=f'baseline ({n_baseline} frames)')
 
         # Mark peak amplitude as horizontal reference lines
         ax.axhline(peak_amplitude, color='red', lw=0.5, ls='--', alpha=0.7)
@@ -846,15 +850,16 @@ class FastStaQualityTemplate(dj.Computed):
                    label=f'±peak = {peak_amplitude:.3g}')
 
         # Noise band
-        ax.axhline(noise_std, color='k', lw=0.5, ls=':', alpha=0.5)
-        ax.axhline(-noise_std, color='k', lw=0.5, ls=':', alpha=0.5,
-                   label=f'±noise std = {noise_std:.3g}')
+        if noise_std is not None:
+            ax.axhline(noise_std, color='k', lw=0.5, ls=':', alpha=0.5)
+            ax.axhline(-noise_std, color='k', lw=0.5, ls=':', alpha=0.5,
+                       label=f'±noise std = {noise_std:.3g}')
 
         ax.axhline(0, color='k', lw=0.5, alpha=0.5)
         ax.axvline(0, color='k', lw=0.5, alpha=0.5)
         ax.set_xlabel('Lag (s)')
         ax.set_ylabel('RF amplitude')
-        ax.set_title(f"SNR = {snr:.2f}")
+        ax.set_title(f"SNR = {snr:.2f}" if snr is not None else "SNR = NULL (no baseline)")
         ax.legend(loc='best', fontsize=8)
 
         return ax

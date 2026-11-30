@@ -348,7 +348,7 @@ def _quality(rf, rf_time, baseline_dur_s=0.1):
 
 
 def test_quality_known_values():
-    rf_time = np.arange(-19, 1) * 0.05
+    rf_time = np.arange(-17, 3) * 0.05  # two acausal lags
     rf = np.zeros((20, 3))
     rf[5, 1] = -5.
     rf[-2:] = [[1, -1, 1], [-1, 1, -1]]  # baseline: last 0.1 s = 2 bins, std 1
@@ -365,7 +365,7 @@ def test_quality_known_values():
 def test_quality_without_noise_has_no_snr():
     rf = np.zeros((10, 2))
     rf[3, 0] = 1.
-    row = _quality(rf, np.arange(-9, 1) * 0.05)
+    row = _quality(rf, np.arange(-7, 3) * 0.05)
     assert row['noise_std'] == 0.
     assert row['snr'] is None and row['peak_z'] is None
     assert row['peak_amplitude'] == 1.
@@ -373,7 +373,7 @@ def test_quality_without_noise_has_no_snr():
 
 def test_quality_baseline_leaves_one_signal_frame():
     rf = np.array([[3.], [1.], [-1.]])
-    row = _quality(rf, np.array([-0.1, -0.05, 0.]), baseline_dur_s=1.)
+    row = _quality(rf, np.array([0.05, 0.1, 0.15]), baseline_dur_s=1.)
     assert row['n_baseline_frames'] == 2
     assert row['noise_std'] == pytest.approx(1.)
     assert row['peak_z'] == pytest.approx(3.)
@@ -382,7 +382,7 @@ def test_quality_baseline_leaves_one_signal_frame():
 @pytest.mark.parametrize('shape', [(40,), (40, 5), (40, 3, 4)])
 def test_quality_accepts_any_spatial_shape(shape):
     rf = np.random.default_rng(0).normal(size=shape)
-    row = _quality(rf, np.arange(-39, 1) * 0.01)
+    row = _quality(rf, np.arange(-29, 11) * 0.01)
     n_pix = int(np.prod(shape[1:]))
     assert row['n_baseline_frames'] == 10
     assert row['noise_std'] == pytest.approx(np.std(rf.reshape(40, -1)[-10:]))
@@ -393,15 +393,35 @@ def test_quality_accepts_any_spatial_shape(shape):
 def test_quality_snr_of_pure_noise_is_about_one(n_pix):
     """The SNR is normalized by the expected peak of noise, so it is about 1 for noise of any size."""
     rng = np.random.default_rng(1)
-    snrs = [_quality(rng.normal(size=(200, n_pix)), np.arange(-199, 1) * 0.005)['snr'] for _ in range(30)]
+    snrs = [_quality(rng.normal(size=(200, n_pix)), np.arange(-179, 21) * 0.005)['snr'] for _ in range(30)]
     assert 0.7 < np.median(snrs) < 1.4
+
+
+def test_quality_baseline_uses_only_acausal_lags():
+    rf = np.zeros((20, 2))
+    rf[-1] = [1., -1.]  # the only acausal lag; a causal response at lag 0 must not enter the baseline
+    rf[-2] = [50., 50.]
+    row = _quality(rf, np.arange(-18, 2) * 0.05, baseline_dur_s=0.5)
+    assert row['n_baseline_frames'] == 1
+    assert row['noise_std'] == pytest.approx(1.)
+
+
+@pytest.mark.parametrize('rf_time', [np.arange(-9, 1) * 0.05, np.array([0.])])
+def test_quality_without_acausal_lags_has_no_baseline(rf_time):
+    """With filter_dur_s_future=0 there is no baseline (also for a single time bin): NULL, not a causal window."""
+    rf = np.random.default_rng(3).normal(size=(rf_time.size, 4))
+    with pytest.warns(UserWarning, match='No acausal lags'):
+        row = _quality(rf, rf_time)
+    assert row['n_baseline_frames'] == 0
+    assert row['noise_std'] is None and row['peak_z'] is None and row['snr'] is None
+    assert row['peak_amplitude'] == pytest.approx(np.max(np.abs(rf)))
 
 
 def test_quality_snr_of_strong_rf_is_large():
     rng = np.random.default_rng(2)
     rf = rng.normal(size=(100, 10, 10))
     rf[50:60, 4:6, 4:6] += 20.
-    row = _quality(rf, np.arange(-99, 1) * 0.01)
+    row = _quality(rf, np.arange(-89, 11) * 0.01)
     assert row['snr'] > 3
 
 
