@@ -36,8 +36,11 @@ class FakeRel:
         values = tuple(row[a] for a in attrs)
         return values[0] if len(values) == 1 else values
 
-    def to_arrays(self, *attrs, include_key=False):
-        """As DataJoint: with `include_key`, prepend the rows' primary keys (attribute `primary_key`) as dicts."""
+    def to_arrays(self, *attrs, include_key=False, **kwargs):
+        """As DataJoint: with `include_key`, prepend the rows' primary keys (attribute `primary_key`) as dicts.
+
+        Other keyword arguments (e.g. `order_by`) are ignored; rows keep their given order.
+        """
         arrays = []
         if include_key:
             arrays.append([{k: r[k] for k in getattr(self, 'primary_key', [])} for r in self.rows])
