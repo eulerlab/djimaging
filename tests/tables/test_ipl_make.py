@@ -233,7 +233,6 @@ def test_plot_field_and_fit_border_lines_64_wide():
     _check_border_lines(64)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: plot_field_and_fit puts the right border at hard-coded x=63")
 @pytest.mark.parametrize('nx', [32, 100])
 def test_plot_field_and_fit_border_lines_reach_right_value_at_last_column(nx):
     _check_border_lines(nx)

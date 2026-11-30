@@ -306,8 +306,9 @@ def plot_field_and_fit(left: int, right: int, thick: int, ch0_avg: np.ndarray,
 
     fig.suptitle(prep_long_title(title=title))
 
-    m1, b1 = get_line([(0, left), (63, right)])
-    m2, b2 = get_line([(0, left + thick), (63, right + thick)])
+    x_last = ch0_avg.shape[0] - 1
+    m1, b1 = get_line([(0, left), (x_last, right)])
+    m2, b2 = get_line([(0, left + thick), (x_last, right + thick)])
 
     gcl_line = np.zeros((ch0_avg.shape[0], 2))
     inl_line = np.zeros((ch0_avg.shape[0], 2))
