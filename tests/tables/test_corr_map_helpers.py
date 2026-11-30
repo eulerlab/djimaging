@@ -66,7 +66,6 @@ def test_identical_even_images_zero_shift(shape):
     assert float(max_corr) == pytest.approx(1.0)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: zero-lag index taken as n//2-1, off by one for odd image sizes")
 @pytest.mark.parametrize('shape', [(17, 17), (17, 18), (16, 19)])
 def test_identical_odd_images_zero_shift(shape):
     img = _image(shape)
@@ -85,7 +84,6 @@ def test_shifted_even_images_recover_shift(dx, dz):
     assert 0.5 < float(max_corr) <= 1 + 1e-9
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: zero-lag index taken as n//2-1, off by one for odd image sizes")
 @pytest.mark.parametrize('dx,dz', [(2, -1), (-3, 2)])
 def test_shifted_odd_images_recover_shift(dx, dz):
     img1 = _image((25, 27))

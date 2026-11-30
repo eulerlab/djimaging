@@ -381,18 +381,20 @@ def cross_correlate_images(
     # Compute the normalized cross-correlation
     correlation = normalized_cross_correlation(image1, image2)
 
+    # Index of zero lag in correlate2d's 'same' output, for odd and even sizes
+    cx, cz = (correlation.shape[0] - 1) // 2, (correlation.shape[1] - 1) // 2
+
     if max_shift is not None and max_shift > 0:
         mask_inside = np.zeros(correlation.shape, dtype=bool)
-        mask_inside[correlation.shape[0] // 2 - max_shift - 1:correlation.shape[0] // 2 + max_shift,
-        correlation.shape[1] // 2 - max_shift - 1:correlation.shape[1] // 2 + max_shift] = True
+        mask_inside[cx - max_shift:cx + max_shift + 1, cz - max_shift:cz + max_shift + 1] = True
         correlation[~mask_inside] = 0
 
     # Find the peak in the correlation
     x, z = np.unravel_index(np.argmax(correlation), correlation.shape)
 
     # Calculate the shift
-    x_shift = x - image1.shape[0] // 2 + 1
-    z_shift = z - image1.shape[1] // 2 + 1
+    x_shift = x - cx
+    z_shift = z - cz
 
     max_corr = np.max(correlation)
 
