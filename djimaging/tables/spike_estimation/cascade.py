@@ -27,6 +27,10 @@ class CascadeSpikes(spike_estimation.CascadeSpikesTemplate):
     cascade_params_table = CascadeParams
 """
 
+import importlib
+import inspect
+import re
+import subprocess
 import warnings
 
 import os
@@ -45,6 +49,9 @@ from djimaging.utils.dj_utils import get_primary_key, suppress_output
 from djimaging.tables.core.preprocesstraces import detrend_trace, drop_left_and_right
 from djimaging.utils.plot_utils import plot_trace_and_trigger
 from djimaging.utils.trace_utils import get_mean_dt
+
+# Cascade commit that fixed predictions being shifted by one frame (HelmchenLabSoftware/Cascade issue #90)
+CASCADE_OFF_BY_ONE_FIX_COMMIT = 'bcc00141a6a89c03402b0352d0b9be08baedd636'
 
 
 class CascadeTracesParamsTemplate(dj.Lookup):
@@ -241,6 +248,7 @@ class CascadeSpikesTemplate(dj.Computed):
         -> self.cascade_params_table
         ---
         spike_prob:       <blob>
+        cascade_commit = "" : varchar(40)  # git commit of the Cascade checkout used, "" if unknown
         """
 
     @property
@@ -264,19 +272,19 @@ class CascadeSpikesTemplate(dj.Computed):
         try:
             return (self.presentation_table().proj()
                     * self.cascade_params_table().proj()
-                    * self.cascadetraces_params_table.proj())
+                    * self.cascadetraces_params_table().proj())
         except (AttributeError, TypeError):
             return None
 
     def populate(self, *restrictions, make_kwargs=None, **populate_kwargs):
         # Validate make_kwargs once
         make_kwargs = dict(make_kwargs) if make_kwargs else {}
-        for reserved in ('cascade', 'cascade_models_path'):
+        for reserved in ('cascade', 'cascade_models_path', 'cascade_commit'):
             if reserved in make_kwargs:
                 raise ValueError(f"{reserved} cannot be passed as make_kwargs.")
 
         # Fetch only the columns we need, once
-        params_table = self.cascade_params_table
+        params_table = self.cascade_params_table()
         query = params_table & restrictions if restrictions else params_table
         rows = query.proj('cascade_folder', 'cascade_model_subfolder').to_dicts()
 
@@ -297,14 +305,21 @@ class CascadeSpikesTemplate(dj.Computed):
                 except ImportError:
                     raise ImportError(f'Failed to import cascade from folder {cascade_folder}')
                 checks.check_packages()
-                cascade_cache[cascade_folder] = cascade
+                cascade_commit = get_cascade_commit(cascade_folder)
+                if cascade_has_off_by_one_bug() is True:
+                    warnings.warn(
+                        f'The Cascade version in {cascade_folder} (commit {cascade_commit or "unknown"}) predates the '
+                        f'fix of Cascade issue #90 (commit {CASCADE_OFF_BY_ONE_FIX_COMMIT[:7]}): its spike '
+                        f'probabilities are shifted by one frame. Update the Cascade checkout.')
+                cascade_cache[cascade_folder] = (cascade, cascade_commit)
 
-            cascade = cascade_cache[cascade_folder]
+            cascade, cascade_commit = cascade_cache[cascade_folder]
 
             call_kwargs = {
                 **make_kwargs,
                 'cascade': cascade,
                 'cascade_models_path': os.path.join(cascade_folder, cascade_model_subfolder),
+                'cascade_commit': cascade_commit,
             }
 
             super().populate(
@@ -314,7 +329,7 @@ class CascadeSpikesTemplate(dj.Computed):
                 **populate_kwargs,
             )
 
-    def make(self, key, cascade_models_path, cascade, verboselvl=0):
+    def make(self, key, cascade_models_path, cascade, cascade_commit=None, verboselvl=0):
         pp_traces, roi_ids = (self.cascadetraces_table & key).to_arrays('pp_trace', 'roi_id')
         if len(pp_traces) == 0:
             return
@@ -331,7 +346,7 @@ class CascadeSpikesTemplate(dj.Computed):
 
         spike_probs = spike_probs.astype(np.float32, copy=False)
         self.insert(
-            [{**key, 'spike_prob': sp, 'roi_id': rid}
+            [{**key, 'spike_prob': sp, 'roi_id': rid, 'cascade_commit': cascade_commit or ''}
              for sp, rid in zip(spike_probs, roi_ids)]
         )
 
@@ -373,6 +388,31 @@ class CascadeSpikesTemplate(dj.Computed):
         plt.show()
 
 
+def get_cascade_commit(cascade_folder) -> str | None:
+    """Git commit (HEAD) of the Cascade checkout in `cascade_folder`, None if it is not a git checkout."""
+    try:
+        res = subprocess.run(['git', '-C', str(cascade_folder), 'rev-parse', 'HEAD'],
+                             capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    commit = res.stdout.strip()
+    return commit if res.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', commit) else None
+
+
+def cascade_has_off_by_one_bug() -> bool | None:
+    """Whether the imported cascade2p predates the fix of Cascade issue #90, None if it cannot be determined.
+
+    Before the fix, cascade2p.utils.preprocess_traces started the input window at
+    `before_frac * window_size - 1`, which shifted all predicted spike probabilities by one frame.
+    The package version (1.0) did not change with the fix, so the source code is checked instead.
+    """
+    try:
+        source = inspect.getsource(importlib.import_module('cascade2p.utils').preprocess_traces)
+    except (ImportError, AttributeError, OSError, TypeError):
+        return None
+    return re.search(r'before_frac\s*\*\s*window_size\s*-\s*1\b', source) is not None
+
+
 def compute_cascade_firing_rate(trace, trace_dt, window_len_seconds, poly_order, q_lower=2.5, q_upper=80,
                                 f_cutoff=None):
     """Preprocess trace for cascade toolbox. Includes detrending, lowpass filtering and dF/F computation."""
@@ -397,10 +437,10 @@ def compute_dff(trace, q_lower=2.5, q_upper=80.):
     trace_upper = np.percentile(trace, q_upper)
 
     # Compute the change in fluorescence (ΔF)
-    delta_fluorescence = trace - trace_lower
+    trace = trace - trace_lower
 
     # Compute ΔF/F
     if trace_upper - trace_lower > 0.:
-        trace = delta_fluorescence / float(trace_upper - trace_lower)
+        trace = trace / float(trace_upper - trace_lower)
 
     return trace
