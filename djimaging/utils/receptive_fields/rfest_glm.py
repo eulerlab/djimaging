@@ -559,9 +559,8 @@ class GLM(_RFEstGLM):
         if smooth is None:
             if name in self.S:
                 self.XS.setdefault(kind, {})[name] = self.X[kind][name] @ self.S[name]
-            elif kind == 'test':
-                S = self.S['stimulus_s0'] if (self.num_subunits or 1) > 1 else self.S[name]
-                self.XS.setdefault(kind, {})[name] = self.X[kind][name] @ S
+            elif kind == 'test' and 'stimulus_s0' in self.S:  # subunits share the spline basis of the stimulus
+                self.XS.setdefault(kind, {})[name] = self.X[kind][name] @ self.S['stimulus_s0']
             elif kind == 'train':
                 self.n_features[name] = self.X['train'][name].shape[1]
         else:

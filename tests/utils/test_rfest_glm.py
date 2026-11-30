@@ -460,15 +460,14 @@ def test_fit_hps_requires_dev_set():
         model.fit_hps(y={'train': y}, num_iters=25)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: predict of a design matrix without spline basis looks up a "
-                                       "non-existent spline basis and raises KeyError")
 def test_predict_with_design_matrix_matches_forwardpass():
     X, w, y = _data()
     model = _glm(X)
     model.initialize(y=y, method='mle', compute_ci=False)
     model.fit(y=y, **_fit_kwargs(num_iters=25, tolerance=0))
-    np.testing.assert_allclose(np.asarray(model.predict(X)), np.asarray(model.y_pred['opt']['train']), rtol=1e-10)
-    np.testing.assert_allclose(np.asarray(model.predict({'stimulus': X})), np.asarray(model.y_pred['opt']['train']))
+    y_opt = np.asarray(model.forwardpass(model.p['opt'], 'train'))
+    np.testing.assert_allclose(np.asarray(model.predict(X)), y_opt, rtol=1e-10)
+    np.testing.assert_allclose(np.asarray(model.predict({'stimulus': X})), y_opt, rtol=1e-10)
 
 
 # Projected design matrices (spline basis) ---------------------------------------------------------------------------
