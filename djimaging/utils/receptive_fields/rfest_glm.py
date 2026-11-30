@@ -76,11 +76,11 @@ def basis_projections_to_device(basis_projections: dict, dtype=np.float32) -> di
 def apply_nonlinearity(x, kind):
     """Apply a named nonlinearity."""
     if kind == 'softplus':
-        return jnp.log(1. + jnp.exp(x))
+        return jax.nn.softplus(x)
     elif kind == 'exponential':
         return jnp.exp(x)
     elif kind == 'softmax':
-        z = jnp.exp(x)
+        z = jnp.exp(x - x.max())  # shift by the max to avoid overflow, the ratio is unchanged
         return 100. * z / z.sum()
     elif kind == 'sigmoid':
         return 1. / (1. + jnp.exp(-x))
@@ -559,9 +559,8 @@ class GLM(_RFEstGLM):
         if smooth is None:
             if name in self.S:
                 self.XS.setdefault(kind, {})[name] = self.X[kind][name] @ self.S[name]
-            elif kind == 'test':
-                S = self.S['stimulus_s0'] if (self.num_subunits or 1) > 1 else self.S[name]
-                self.XS.setdefault(kind, {})[name] = self.X[kind][name] @ S
+            elif kind == 'test' and 'stimulus_s0' in self.S:  # subunits share the spline basis of the stimulus
+                self.XS.setdefault(kind, {})[name] = self.X[kind][name] @ self.S['stimulus_s0']
             elif kind == 'train':
                 self.n_features[name] = self.X['train'][name].shape[1]
         else:
@@ -694,8 +693,8 @@ class GLM(_RFEstGLM):
         self.w['mle'] = {}
         self.intercept['mle'] = {}
 
-        # Slice the mle vector into the parts of each filter
-        lims = np.cumsum([0] + [self.n_features[name] + 1 for name in self.n_features])
+        # Slice the mle vector into the parts of each filter (intercept + features), after the global intercept.
+        lims = 1 + np.cumsum([0] + [self.n_features[name] + 1 for name in self.filter_names])
         idx = [jnp.array((lims[i], lims[i + 1])) for i in range(len(lims) - 1)]
         self.idx = idx
 
@@ -1001,24 +1000,23 @@ class GLM(_RFEstGLM):
         y_pred_filters_lower = {}
 
         intercept = self.intercept['opt' if (w_type == 'opt') and self.fit_intercept else self.init_method]
+        R = self.R['opt' if (w_type == 'opt') and self.fit_R else self.init_method]
 
         for name in X:
-            if name in S:
+            if name in S:  # X[name] is None for projected design matrices, and XS @ b = X @ S @ b = X @ w.
                 y_se[name] = jnp.sqrt(jnp.sum(XS[name] @ V[name] * XS[name], 1))
-                y_pred_filters[name] = self.fnl((XS[name] @ b[name] + intercept[name]).flatten(),
-                                                kind=self.filter_nonlinearity[name])
+                lin = (XS[name] @ b[name] + intercept[name]).flatten()
             else:
                 y_se[name] = jnp.sqrt(jnp.sum(X[name] @ V[name] * X[name], 1))
-                y_pred_filters[name] = self.fnl((X[name] @ w[name] + intercept[name]).flatten(),
-                                                kind=self.filter_nonlinearity[name])
+                lin = (X[name] @ w[name] + intercept[name]).flatten()
 
-            lin = (X[name] @ w[name] + intercept[name]).flatten()
+            y_pred_filters[name] = self.fnl(lin, kind=self.filter_nonlinearity[name])
             y_pred_filters_upper[name] = self.fnl(lin + 2 * y_se[name], kind=self.filter_nonlinearity[name])
             y_pred_filters_lower[name] = self.fnl(lin - 2 * y_se[name], kind=self.filter_nonlinearity[name])
 
         def _out(filters):
-            return self.fnl(jnp.array([filters[name] for name in X]).sum(0) + intercept['global'],
-                            kind=self.output_nonlinearity)
+            return R['global'] * self.fnl(jnp.array([filters[name] for name in X]).sum(0) + intercept['global'],
+                                          kind=self.output_nonlinearity)
 
         if w_type not in self.y_pred_lower:
             self.y_pred_lower[w_type] = {}
