@@ -234,8 +234,9 @@ class CrossCondCorrMapTemplate(dj.Computed):
         Returns:
             A 4-tuple ``(correlation, x_shift, z_shift, max_corr)``.
         """
-        key_a = {**key, 'cond1': key[f'{self._split_cond}_A']}
-        key_b = {**key, 'cond1': key[f'{self._split_cond}_B']}
+        # The projected attributes are always named cond1_A / cond1_B (see definition)
+        key_a = {**key, self._split_cond: key['cond1_A']}
+        key_b = {**key, self._split_cond: key['cond1_B']}
 
         return _fetch_and_correlate_maps(self.corr_map_table, key_a, key_b, self._max_shift, plot=plot)
 

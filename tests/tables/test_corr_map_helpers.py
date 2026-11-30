@@ -214,7 +214,6 @@ def test_cross_cond_make_default_split_cond():
     assert (int(row['shift_x']), int(row['shift_z'])) == (-2, 0)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: _make_compute reads key['<split_cond>_A'] but the table only has cond1_A")
 def test_cross_cond_make_custom_split_cond():
     # definition and key_source always name the projected attributes cond1_A / cond1_B, whatever _split_cond is
     img = _image((20, 20))
