@@ -310,7 +310,6 @@ def test_gui_save_calls_add_or_update(captured_interact):
     assert borders.inserted == [dict(KEY, left=12, right=14, thick=30)]
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: gui passes sliders as bot/top, which do not match plot_fit's left/right")
 def test_gui_uses_custom_border_sliders(captured_interact):
     borders = _gui_borders(64, 64)
     borders.gui(dict(KEY), left0=12, right0=14, thick0=30)
