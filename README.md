@@ -50,6 +50,23 @@ If you need them, install them yourself, preferably in a separate environment, e
 `uv pip install "cellpose>=3.1.1,<4"` or `uv pip install git+https://github.com/sarmueller/MEDIAR.git`
 (possibly with `monai>=1.5` and `--no-deps` to keep your `numpy`). The MEDIAR wrapper is untested with `monai>=1.5`.
 
+### Cascade spike estimation
+
+The `spike_estimation` tables (`CascadeTraces`, `CascadeSpikes`) use [Cascade](https://github.com/HelmchenLabSoftware/Cascade),
+which is **not** a package dependency: it is not on PyPI, and its `setup.py` pins Python 3.7, `tensorflow==2.3` and
+`keras==2.3.1`, which conflicts with the core dependencies (Python >=3.10, `numpy>=2`). Its pretrained models also
+live in a folder of the Cascade repository. So use a git checkout of Cascade:
+
+1. Clone it: `git clone https://github.com/HelmchenLabSoftware/Cascade.git`. Use commit `bcc0014` (2026-10-27) or
+   later: older versions shift all spike probabilities by one frame
+   ([issue #90](https://github.com/HelmchenLabSoftware/Cascade/issues/90)). `CascadeSpikes.populate` warns when the
+   checkout is older, and stores its git commit in `CascadeSpikes.cascade_commit`.
+2. Install its runtime dependencies (`tensorflow`, `h5py`, `ruamel.yaml`) in the djimaging environment, without
+   Cascade's own pins. Recent TensorFlow versions with Keras 3 may need `tf-keras` to load the older `.h5` models.
+3. Point `CascadeParams` to the checkout, e.g. `CascadeParams().add_default(model_name=..., cascade_folder='/path/to/Cascade')`
+   (models are looked up in `<cascade_folder>/Pretrained_models` by default). `CascadeSpikes.populate` adds the
+   folder to `sys.path` and imports `cascade2p` from there.
+
 How ROI masks get into the database, the ROI canvas, corrections, shrink to fit and motion mode:
 see [ROI_MASKS.md](ROI_MASKS.md).
 
