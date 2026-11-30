@@ -30,6 +30,9 @@ djimaging/utils/receptive_fields/glm_utils.py | todo | 74%; the missed lines are
 djimaging/tables/receptivefield/spatial_rf.py | done | 28% -> 98%; 3 bugs found, 3 fixed (2 in spatial_rf_utils): unbounded Gaussian stddevs collapsed noisy fits to 0, SLSQP absolute tolerance made fits depend on sRF scale (both change stored values on repopulation), DoG make crashed on an all-zero sRF; table methods tested with fakes
 djimaging/tables/location/outline.py | done | 31% -> 79%; 0 bugs found; make() of OutlineAbs/OutlineRel tested with fakes (FakeRel.to_arrays gained include_key); plot1 untested
 djimaging/tables/motion_correction/motion_detection.py | done | 37% -> 64%; 0 bugs found; module helpers and make/get_motion/get_reference tested with fakes and a patched load_stacks on synthetic motion; plotting untested
+djimaging/tables/receptivefield/fast_sta.py | done | 41% -> 78%; 0 bugs found; params, make_fetch/compute/insert (STA recovery on synthetic noise) and FastStaQuality tested with fakes; plots/populate untested
+djimaging/tables/motion_correction/motion_trust.py | done | 26% -> 66%; 0 bugs found; make/valid_repeats tested with fakes and synthetic motion; plot1 untested
+djimaging/tables/receptivefield/srf_contour.py | done | 48% -> 96%; 1 bug found, 1 fixed: OFF sRFs got no contours with norm_kind='zero_one' (changes stored values for those); table methods tested with fakes
 
 ## Known suspicions not yet tested
 
@@ -52,3 +55,10 @@ djimaging/tables/motion_correction/motion_detection.py | done | 37% -> 64%; 0 bu
   is declared but unused; `OutlineRelTemplate.make` has a leftover debug `print(key)`.
 - `MotionDetection.make` crashes (np.ptp/np.max of an empty array) when a presentation has fewer frames than
   `shift_bin_frames`.
+- `get_rf_timing_params`: `ceil(filter_dur_s_past / dt)` is not robust to float error (dt 0.09999999999999964 gives 4 taps for 0.3 s).
+- `FastStaQuality.make`: with filter_dur_s_future=0 the 'acausal' baseline window (last 0.1 s of rf_time) is causal, so fast
+  responses inflate noise_std; a single time bin (T=1) crashes (`int(round(nan))`).
+- `FastSta.make_compute`: a trace ending just before the last stimulus frame becomes all-NaN after `finalize_trace`, dropping the RF.
+- `MotionTrust.make`: if z is finite only before stimulus onset, `dz_max_um` is stored as NaN (not None) with a warning.
+- `RfContours.make`: if any level has no contour, largest_contour_ratio=0 and area/cdia/irregular_index are NaN even when the
+  first level has one; this drops the ROI from RfContourMetrics (maybe an intended quality gate).
