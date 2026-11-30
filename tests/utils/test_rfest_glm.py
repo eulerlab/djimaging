@@ -317,8 +317,6 @@ def _glm(X, X_dev=None, distr='gaussian', **kwargs):
     return model
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: _initialize_mle slices the MLE vector without skipping the global "
-                                       "intercept, so filter weights are shifted by one")
 def test_glm_mle_recovers_linear_filter():
     X, w, y = _data()
     model = _glm(X)

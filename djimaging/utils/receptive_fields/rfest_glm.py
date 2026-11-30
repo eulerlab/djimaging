@@ -694,8 +694,8 @@ class GLM(_RFEstGLM):
         self.w['mle'] = {}
         self.intercept['mle'] = {}
 
-        # Slice the mle vector into the parts of each filter
-        lims = np.cumsum([0] + [self.n_features[name] + 1 for name in self.n_features])
+        # Slice the mle vector into the parts of each filter (intercept + features), after the global intercept.
+        lims = 1 + np.cumsum([0] + [self.n_features[name] + 1 for name in self.filter_names])
         idx = [jnp.array((lims[i], lims[i + 1])) for i in range(len(lims) - 1)]
         self.idx = idx
 
