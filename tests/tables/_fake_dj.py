@@ -3,6 +3,8 @@
 Only the small subset of the relation API used by the table templates is implemented: restriction (``&``),
 ``proj``, calling the table class, ``fetch1``, ``to_arrays``, ``to_dicts`` and iteration.
 """
+import copy
+
 import datajoint as dj
 import numpy as np
 
@@ -96,3 +98,43 @@ class KeyedRel(FakeRel):
         if isinstance(other, dict) and self.field in other:
             return self.rels[other[self.field]]
         return self
+
+
+class FilterRel(FakeRel, InsertRecorder):
+    """Relation whose restriction by a dict keeps the rows that match it on the attributes they have.
+
+    ``proj()`` without arguments keeps only the `primary_key` attributes (if set); ``insert1``/``insert`` append rows;
+    ``to_dicts(order_by=...)`` sorts by one attribute. Other restrictions (strings, relations) are ignored.
+    """
+
+    def __init__(self, row: dict | None = None, rows: list | None = None, **attrs):
+        FakeRel.__init__(self, row, rows if rows is not None or row is not None else [], **attrs)
+        InsertRecorder.__init__(self)
+
+    def _copy(self, rows):
+        new = copy.copy(self)
+        new.rows = rows
+        return new
+
+    def __and__(self, other):
+        if isinstance(other, dict):
+            return self._copy([r for r in self.rows if all(r[k] == v for k, v in other.items() if k in r)])
+        return self
+
+    def proj(self, *args, **kwargs):
+        pk = getattr(self, 'primary_key', None)
+        if args or kwargs or pk is None:
+            return self
+        return self._copy([{k: r[k] for k in pk} for r in self.rows])
+
+    def insert1(self, row, **kwargs):
+        InsertRecorder.insert1(self, row)
+        self.rows.append(dict(row))
+
+    def insert(self, rows, **kwargs):
+        for r in rows:
+            self.insert1(r)
+
+    def to_dicts(self, order_by=None, **kwargs):
+        rows = [dict(r) for r in self.rows]
+        return sorted(rows, key=lambda r: r[order_by]) if order_by else rows
