@@ -129,9 +129,11 @@ class IplBordersTemplate(dj.Manual):
         if len((self & key).proj()) == 1:
             left0, right0, thick0 = (self & key).fetch1('left', 'right', 'thick')
 
-        w_left = widgets.IntSlider(left0, min=1, max=ch0_avg.shape[0] - 1, step=1)
-        w_right = widgets.IntSlider(right0, min=1, max=ch0_avg.shape[0] - 1, step=1)
-        w_thick = widgets.IntSlider(thick0, min=1, max=ch0_avg.shape[0] - 1, step=1)
+        # Borders and thickness are positions along the depth axis (second axis of the stack average)
+        max_depth = ch0_avg.shape[1] - 1
+        w_left = widgets.IntSlider(left0, min=1, max=max_depth, step=1)
+        w_right = widgets.IntSlider(right0, min=1, max=max_depth, step=1)
+        w_thick = widgets.IntSlider(thick0, min=1, max=max_depth, step=1)
         w_save = widgets.Checkbox(False)
 
         @widgets.interact(left=w_left, right=w_right, thick=w_thick, save=w_save)

@@ -326,7 +326,6 @@ def test_gui_starts_from_stored_borders(captured_interact):
     assert _slider(widget, 'thick').value == 20
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: gui border sliders are bounded by the field width, not its depth")
 def test_gui_border_sliders_span_depth_axis(captured_interact):
     borders = _gui_borders(64, 32)
     borders.gui(dict(KEY), left0=12, right0=14, thick0=10)
