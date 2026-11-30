@@ -27,6 +27,9 @@ djimaging/tables/spike_estimation/cascade.py | done | 35% -> 72%; 3 bugs found, 
 djimaging/utils/receptive_fields/rfest_glm.py | done | 78% -> 95%; 6 bugs found, 6 fixed: MLE slice off-by-one (changes mle-initialized fits), stable softplus/softmax, predict without spline basis, compute_ci gain R and projected-matrix crash; rest is GPU/import glue
 djimaging/tables/receptivefield/rf_offset.py | skip | 37%; module-level helpers (compute_rf_roi_offset, fit_affine_roi_to_rf) are already covered, the missed lines are table methods needing MySQL
 djimaging/utils/receptive_fields/glm_utils.py | todo | 74%; the missed lines are mostly plotting (plot_rf_summary, plot_test_rf_quality), little numeric logic left
+djimaging/tables/receptivefield/spatial_rf.py | done | 28% -> 98%; 3 bugs found, 3 fixed (2 in spatial_rf_utils): unbounded Gaussian stddevs collapsed noisy fits to 0, SLSQP absolute tolerance made fits depend on sRF scale (both change stored values on repopulation), DoG make crashed on an all-zero sRF; table methods tested with fakes
+djimaging/tables/location/outline.py | done | 31% -> 79%; 0 bugs found; make() of OutlineAbs/OutlineRel tested with fakes (FakeRel.to_arrays gained include_key); plot1 untested
+djimaging/tables/motion_correction/motion_detection.py | done | 37% -> 64%; 0 bugs found; module helpers and make/get_motion/get_reference tested with fakes and a patched load_stacks on synthetic motion; plotting untested
 
 ## Known suspicions not yet tested
 
@@ -42,3 +45,10 @@ djimaging/utils/receptive_fields/glm_utils.py | todo | 74%; the missed lines are
   the parameters *after* step j are returned; a NaN metric is picked as best by `_best_index` and `_fit_hps`;
   `num_iters=0` crashes; `y_pred['opt']` is the stopping iteration's prediction, not the best model's, unless
   `compute_ci=True`; a negative gain R swaps the upper and lower CI bounds.
+- `FitGauss2DRF.make` crashes (TypeError) on an all-zero, all-NaN or 1x1 sRF since `fit_rf_model` returns `params=None`;
+  unlike DoG there is no warn-and-skip. `fit_rf_model` also returns None whenever every qi is NaN.
+- `OutlineAbsTemplate.make`: a non-numeric file-name suffix is zero-padded like a number ('outline' + 'a' -> 'outline0a');
+  with mixed numbered/unnumbered files `np.argsort` sorts as strings (10 before 2). `OutlineAbsTemplate.opticdisk_table`
+  is declared but unused; `OutlineRelTemplate.make` has a leftover debug `print(key)`.
+- `MotionDetection.make` crashes (np.ptp/np.max of an empty array) when a presentation has fewer frames than
+  `shift_bin_frames`.
