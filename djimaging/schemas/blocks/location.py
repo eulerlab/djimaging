@@ -5,6 +5,8 @@ from djimaging.tables import location
 # Recording location
 @schema
 class OpticDisk(location.OpticDiskTemplate):
+    incl_region = False  # One entry per region (e.g. LR, RR) instead of per experiment?
+    region_table = Region
     userinfo_table = UserInfo
     experiment_table = Experiment
     raw_params_table = RawDataParams

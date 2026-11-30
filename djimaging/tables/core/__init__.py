@@ -6,6 +6,7 @@ from .stimulus import StimulusTemplate
 from .userinfo import UserInfoTemplate
 from .raw_data import RawDataParamsTemplate
 from .presentation import PresentationTemplate
+from .region import RegionTemplate
 from .field import FieldTemplate
 from .retina_orientation import RetinaOrientationTemplate
 from .roi_mask import RoiMaskTemplate

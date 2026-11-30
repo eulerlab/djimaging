@@ -60,6 +60,8 @@ RawDataParams()
 #
 # - `Experiment`: One entry per recorded animal/preparation, including meta data (animal, indicator, pharmacology).
 # - `Field`: One entry per imaged field (a scan region of the recording), found by scanning the data folder.
+#   It also fills `Region` with the regions of each experiment (region part of the file names, e.g. pieces of the
+#   retina; 'N/A' if there is none).
 # - `RetinaOrientation`: Eye and orientation of the retina in the chamber, read from the experiment header. All
 #   retinal coordinates (locations, moving bar directions) use it. Unknown values are NULL; correct wrong ones with
 #   `RetinaOrientation().set_manual(key, eye='left', orientation_deg=90)`.

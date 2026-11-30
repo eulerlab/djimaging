@@ -8,7 +8,6 @@ import warnings
 from abc import abstractmethod
 
 import datajoint as dj
-import numpy as np
 import pandas as pd
 
 from djimaging.utils.dj_storage import relative_store_path
@@ -20,7 +19,7 @@ from djimaging.utils.scanm import read_smp_utils
 class OpticDiskTemplate(dj.Computed):
     database = ""
     _filepath_store = "reference"
-    incl_region = False
+    incl_region = False  # One entry per region of the Region table (bind region_table) instead of per experiment
 
     @property
     def definition(self):
@@ -32,7 +31,9 @@ class OpticDiskTemplate(dj.Computed):
         -> self.raw_params_table
         """
         if self.incl_region:
-            definition += "    region   :varchar(16)    # region (e.g. LR or RR)\n"
+            if self.region_table is None:
+                raise ValueError(f"{self.__class__.__name__}: incl_region requires region_table (the Region table).")
+            definition += "    -> self.region_table\n"
         definition += f"""
         ---
         od_fromfile :<filepath@{self._filepath_store}>  # source acquisition file
@@ -45,9 +46,18 @@ class OpticDiskTemplate(dj.Computed):
     @property
     def key_source(self):
         try:
+            if self.incl_region:
+                return self._regions() * self.raw_params_table.proj()
             return self.experiment_table.proj() * self.raw_params_table.proj()
         except (AttributeError, TypeError):
             pass
+
+    def _regions(self):
+        """Regions of the Region table; if field_table is bound, only those that (still) have fields."""
+        regions = self.region_table.proj()
+        if self.field_table is not None:
+            regions = regions & self.field_table.proj()
+        return regions
 
     @property
     @abstractmethod
@@ -65,7 +75,11 @@ class OpticDiskTemplate(dj.Computed):
         pass
 
     @property
-    def field_table(self):  # Optional, used to fetch region if region is requested for optic disk
+    def region_table(self):  # Optional, only used if incl_region
+        return None
+
+    @property
+    def field_table(self):  # Optional, only used if incl_region: only regions that (still) have fields
         return None
 
     def load_exp_file_info_df(self, exp_key, from_raw_data):
@@ -77,7 +91,7 @@ class OpticDiskTemplate(dj.Computed):
             file_info_df = get_file_info_df(os.path.join(header_path, data_folder), user_dict, from_raw_data)
         else:
             warnings.warn(f"Data folder {data_folder} not found for key {exp_key}")
-            return pd.DataFrame()
+            return pd.DataFrame(), from_raw_data
 
         if len(file_info_df) > 0:
             file_info_df = file_info_df[file_info_df['kind'] == 'od']
@@ -85,7 +99,19 @@ class OpticDiskTemplate(dj.Computed):
         return file_info_df, from_raw_data
 
     def make(self, key):
-        fromfile, region, odx, ody, odz = None, None, None, None, None
+        """Optic disk position from the optic disk recording, else from the header (.ini) file.
+
+        With incl_region, one entry per region: the optic disk recording of the region (region part of the file
+        name). If the experiment has only one region, also recordings without a matching region part are used, and
+        the header, which has only one optic disk position, is only used then.
+        """
+        fromfile, odx, ody, odz = None, None, None, None
+
+        if self.incl_region:
+            exp_key = {k: v for k, v in key.items() if k != 'region'}
+            single_region = len(self._regions() & exp_key) == 1
+        else:
+            single_region = True
 
         user_from_raw_data = (self.raw_params_table & key).fetch1('from_raw_data')
 
@@ -93,12 +119,13 @@ class OpticDiskTemplate(dj.Computed):
         # First try with default "from_raw_data" value, then try the opposite
         for from_raw_data in [user_from_raw_data, not user_from_raw_data]:
             file_info_df, from_raw_data = self.load_exp_file_info_df(key, from_raw_data=from_raw_data)
+            if self.incl_region:
+                file_info_df = select_region_od_files(file_info_df, region=key['region'], single_region=single_region)
             if len(file_info_df) > 0:
                 if len(file_info_df) > 1:
                     warnings.warn(f"Multiple optic disk files found for {key}. Using the first one:"
                                   f"{list(file_info_df['filepath'])}")
                 fromfile = file_info_df['filepath'].iloc[0]
-                region = file_info_df['region'].iloc[0]
                 break
 
         if fromfile is not None:
@@ -106,25 +133,13 @@ class OpticDiskTemplate(dj.Computed):
             odx, ody, odz = load_od_pos_from_file(
                 fromfile, from_raw_data, fallback_raw=True, pre_data_dir=pre_data_dir, raw_data_dir=raw_data_dir)
         elif (self.experiment_table().ExpInfo & key).fetch1("od_ini_flag") == 1:
+            # The header has one optic disk position, it cannot be assigned to one of several regions.
+            if not single_region:
+                warnings.warn(f"No optic disk recording for {key}, and the header position is not used because the "
+                              f"experiment has several regions.")
+                return
             odx, ody, odz = (self.experiment_table().ExpInfo & key).fetch1("odx", "ody", "odz")
             fromfile = os.path.join(*(self.experiment_table & key).fetch1("header_path", "header_name"))
-
-            # If region is requested, fetch it from the field table and region must be unique.
-            # You cannot fetch the optic disk information from the header file (which can contain only one region),
-            # but have multiple regions which would each require their own optic disk entry.
-            if self.incl_region:
-                if self.field_table is None:
-                    raise ValueError("Field table is not defined, but region is requested for optic disk.")
-                regions = np.unique((self.field_table & key).to_arrays("region"))
-                if len(regions) == 0:
-                    warnings.warn(f"No region found for key {key}. Populate field and try again.")
-                    return
-                elif len(regions) > 1:
-                    raise ValueError(f"Multiple regions found for key {key}: {regions}. "
-                                     "This is not supported for optic disk table.")
-                else:
-                    region = regions[0]
-
         else:
             warnings.warn(f'No optic disk information found for {key}')
             return
@@ -134,12 +149,23 @@ class OpticDiskTemplate(dj.Computed):
         loc_key["ody"] = ody
         loc_key["odz"] = odz
         loc_key["od_fromfile"] = relative_store_path(fromfile, self._filepath_store)
-        if self.incl_region:
-            if region is None:
-                raise ValueError(f"Region not found for key {key}. This is a new feature, so it could be a bug.")
-            loc_key["region"] = region
 
         self.insert1(loc_key)
+
+
+def select_region_od_files(file_info_df: pd.DataFrame, region: str, single_region: bool) -> pd.DataFrame:
+    """Optic disk files of a region: the region part of the file name ('N/A' if none, as in Field) equals `region`.
+    If no file matches and the experiment has only one region, all optic disk files belong to it."""
+    if len(file_info_df) == 0:
+        return file_info_df
+    if 'region' in file_info_df:
+        file_regions = file_info_df['region'].fillna('N/A')
+    else:
+        file_regions = pd.Series('N/A', index=file_info_df.index)
+    match = file_info_df[file_regions == region]
+    if len(match) == 0 and single_region:
+        return file_info_df
+    return match
 
 
 def load_od_pos_from_file(filepath, from_raw_data, fallback_raw=True, raw_data_dir='Raw', pre_data_dir='Pre'):

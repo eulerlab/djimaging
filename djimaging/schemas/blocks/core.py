@@ -32,6 +32,12 @@ class Experiment(core.ExperimentTemplate):
         pass
 
 
+# Regions of an experiment (e.g. LR, RR), filled by Field. The single origin of `region` (Field, RetinaOrientation, ...)
+@schema
+class Region(core.RegionTemplate):
+    experiment_table = Experiment
+
+
 @schema
 class Field(core.FieldTemplate):
     incl_region = True  # Include region as primary key?
@@ -42,6 +48,7 @@ class Field(core.FieldTemplate):
     userinfo_table = UserInfo
     raw_params_table = RawDataParams
     experiment_table = Experiment
+    region_table = Region
 
     class StackAverages(core.FieldTemplate.StackAverages):
         pass
@@ -49,9 +56,9 @@ class Field(core.FieldTemplate):
 
 @schema
 class RetinaOrientation(core.RetinaOrientationTemplate):
-    incl_region = False  # One entry per region of Field (e.g. LR, RR) instead of per experiment?
+    incl_region = False  # One entry per region (e.g. LR, RR) instead of per experiment?
     experiment_table = Experiment
-    field_table = Field
+    region_table = Region
 
 
 @schema

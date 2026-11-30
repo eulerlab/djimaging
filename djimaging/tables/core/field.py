@@ -34,7 +34,10 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
         """
 
         if self.incl_region:
-            definition += "    region   :varchar(16)    # region (e.g. LR or RR)\n"
+            if self.region_table is not None:
+                definition += "    -> self.region_table\n"
+            else:  # Legacy: region defined here, other tables with their own region cannot be joined with Field
+                definition += "    region   :varchar(16)    # region (e.g. LR or RR)\n"
         if self.incl_cond1:
             definition += "    cond1    :varchar(16)    # condition (pharmacological or other)\n"
         if self.incl_cond2:
@@ -101,6 +104,20 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
     @abstractmethod
     def experiment_table(self):
         pass
+
+    @property
+    def region_table(self):
+        """Optional (if incl_region): the Region table, the single origin of `region`. Field inserts the regions it
+        finds. Without it, Field defines `region` itself (legacy), and tables with their own `region` (per-region
+        RetinaOrientation or OpticDisk) cannot be joined with Field."""
+        return None
+
+    def _insert_regions(self, exp_key: dict, regions) -> None:
+        """Insert the regions of an experiment into the Region table (if bound), skipping existing ones."""
+        if not self.incl_region or self.region_table is None:
+            return
+        self.region_table().insert([dict(exp_key, region=region) for region in sorted(set(regions))],
+                                   skip_duplicates=True, ignore_extra_fields=True)
 
     class StackAverages(dj.Part):
         @property
@@ -259,6 +276,9 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
             if verboselvl > 0:
                 print(f"\tSkipping because no files found for key={exp_key}")
             return
+
+        if self.incl_region:
+            self._insert_regions(exp_key, file_info_df['region'])
 
         if len(self.new_primary_keys) > 0:
             field_dfs = file_info_df.groupby(self.new_primary_keys)

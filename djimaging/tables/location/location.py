@@ -7,8 +7,9 @@ from djimaging.tables import location
 
 @schema
 class OpticDisk(location.OpticDiskTemplate):
-    incl_region = True # Include region as primary key? If so you have to provide the field_table:
-    field_table = Field
+    incl_region = True  # One entry per region? If so you have to provide the region_table:
+    region_table = Region
+    field_table = Field  # Optional, only used if incl_region: only regions that (still) have fields
 
     userinfo_table = UserInfo
     experiment_table = Experiment
