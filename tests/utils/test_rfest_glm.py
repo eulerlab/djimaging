@@ -644,8 +644,6 @@ def test_compute_ci_prediction_includes_fitted_gain():
                                np.asarray(model.forwardpass(model.p['opt'], 'train')), rtol=1e-8)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: _get_response_variance uses the unprojected design matrix, which is "
-                                       "None for projected design matrices (TypeError)")
 def test_compute_ci_with_projected_design_matrix():
     X, XS, S, ys, (model,) = _projected_models(n_models=1)
     model.initialize(method='random', compute_ci=True)

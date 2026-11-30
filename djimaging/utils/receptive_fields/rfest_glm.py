@@ -1003,16 +1003,14 @@ class GLM(_RFEstGLM):
         R = self.R['opt' if (w_type == 'opt') and self.fit_R else self.init_method]
 
         for name in X:
-            if name in S:
+            if name in S:  # X[name] is None for projected design matrices, and XS @ b = X @ S @ b = X @ w.
                 y_se[name] = jnp.sqrt(jnp.sum(XS[name] @ V[name] * XS[name], 1))
-                y_pred_filters[name] = self.fnl((XS[name] @ b[name] + intercept[name]).flatten(),
-                                                kind=self.filter_nonlinearity[name])
+                lin = (XS[name] @ b[name] + intercept[name]).flatten()
             else:
                 y_se[name] = jnp.sqrt(jnp.sum(X[name] @ V[name] * X[name], 1))
-                y_pred_filters[name] = self.fnl((X[name] @ w[name] + intercept[name]).flatten(),
-                                                kind=self.filter_nonlinearity[name])
+                lin = (X[name] @ w[name] + intercept[name]).flatten()
 
-            lin = (X[name] @ w[name] + intercept[name]).flatten()
+            y_pred_filters[name] = self.fnl(lin, kind=self.filter_nonlinearity[name])
             y_pred_filters_upper[name] = self.fnl(lin + 2 * y_se[name], kind=self.filter_nonlinearity[name])
             y_pred_filters_lower[name] = self.fnl(lin - 2 * y_se[name], kind=self.filter_nonlinearity[name])
 
