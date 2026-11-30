@@ -386,7 +386,7 @@ def cross_correlate_images(
 
     if max_shift is not None and max_shift > 0:
         mask_inside = np.zeros(correlation.shape, dtype=bool)
-        mask_inside[cx - max_shift:cx + max_shift + 1, cz - max_shift:cz + max_shift + 1] = True
+        mask_inside[max(cx - max_shift, 0):cx + max_shift + 1, max(cz - max_shift, 0):cz + max_shift + 1] = True
         correlation[~mask_inside] = 0
 
     # Find the peak in the correlation

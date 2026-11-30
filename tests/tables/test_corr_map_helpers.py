@@ -115,7 +115,6 @@ def test_max_shift_none_or_non_positive_means_no_restriction(max_shift):
     assert np.count_nonzero(corr == 0) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: max_shift > half the image size gives a negative slice start that wraps")
 def test_max_shift_larger_than_image_means_no_restriction():
     img = _image((8, 8))
     corr, x_shift, z_shift, max_corr = cross_correlate_images(img, img, max_shift=10)
