@@ -70,6 +70,8 @@ def fit_rf_model(srf, kind='gaussian', polarity=None, center=None):
     if kind == 'gauss' or kind == 'gaussian':
         return model_fit, model_params, qi
     elif kind == 'dog':
+        if model is None:  # Nothing was fitted, e.g. an all-zero sRF
+            return None, None, None, None, 0, qi
         model_c_fit = model[0](xx, yy) * scale
         model_s_fit = -model[1](xx, yy) * scale
         eff_polarity = int(np.sign(model(model_params['x_mean_0'], model_params['y_mean_0'])))

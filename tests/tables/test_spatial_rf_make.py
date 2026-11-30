@@ -279,7 +279,6 @@ def test_dog_make_is_scale_invariant():
     np.testing.assert_allclose(entry['srf_center_fit'], _gauss(12.3, 8.7, 2., 3., amp), atol=1e-2 * amp)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: DoG make crashes on an all-zero sRF instead of warning and skipping")
 def test_dog_make_zero_srf_warns_and_skips():
     table = _table(FitDoG2DRFTemplate, np.zeros(SHAPE))
     messages = _make(table)
