@@ -1,4 +1,10 @@
-![Build status](https://github.com/eulerlab/djimaging/actions/workflows/python-app.yml/badge.svg)
+[![Unit tests](https://github.com/eulerlab/djimaging/actions/workflows/python-app.yml/badge.svg?branch=main)](https://github.com/eulerlab/djimaging/actions/workflows/python-app.yml)
+[![MySQL integration](https://github.com/eulerlab/djimaging/actions/workflows/mysql-integration.yml/badge.svg?branch=main)](https://github.com/eulerlab/djimaging/actions/workflows/mysql-integration.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)](pyproject.toml)
+[![DataJoint](https://img.shields.io/badge/DataJoint-2.3-orange)](https://docs.datajoint.com/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+[![Lint: flake8](https://img.shields.io/badge/lint-flake8-informational)](https://flake8.pycqa.org/)
 
 # djimaging
 
