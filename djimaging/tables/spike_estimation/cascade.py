@@ -276,7 +276,7 @@ class CascadeSpikesTemplate(dj.Computed):
                 raise ValueError(f"{reserved} cannot be passed as make_kwargs.")
 
         # Fetch only the columns we need, once
-        params_table = self.cascade_params_table
+        params_table = self.cascade_params_table()
         query = params_table & restrictions if restrictions else params_table
         rows = query.proj('cascade_folder', 'cascade_model_subfolder').to_dicts()
 

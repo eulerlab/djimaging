@@ -291,7 +291,6 @@ def test_cascade_spikes_populate_rejects_reserved_make_kwargs():
         Spikes().populate(make_kwargs=dict(cascade=None))
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: populate without restrictions calls .proj() on the bound table class")
 def test_cascade_spikes_populate_passes_cascade_per_params_id(tmp_path, monkeypatch):
     folder = tmp_path / 'Cascade'
     folder.mkdir()
