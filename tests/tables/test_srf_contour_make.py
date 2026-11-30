@@ -355,8 +355,6 @@ def test_metrics_plot1_recomputes_and_checks():
         plot1(_Self(entry, primary_key=['roi_id']), dict(roi_id=1))
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: with norm_kind='zero_one' an OFF sRF (min 0 after normalization) "
-                                       "never reaches the negated levels, so it gets no contours")
 def test_contours_zero_one_normalization_is_polarity_symmetric():
     _, on = _make_contours(_gauss(amp=1.), norm_kind='zero_one')
     _, off = _make_contours(_gauss(amp=-1.), norm_kind='zero_one')

@@ -137,7 +137,7 @@ class RfContoursTemplate(dj.Computed):
 
         srf_contours, srf_contours_um2, srf_contours_cdia_um = _compute_contours(
             srf, pixel_size_x_um, norm_kind, blur_std, blur_npix, upsample_srf_scale,
-            [lvl * polarity for lvl in levels], plot=plot, title=str(key))
+            [lvl * polarity for lvl in levels], plot=plot, title=str(key), polarity=polarity)
 
         return srf_contours, srf_contours_um2, srf_contours_cdia_um
 
@@ -186,7 +186,7 @@ class RfContoursTemplate(dj.Computed):
 
 
 def _compute_contours(srf, pixel_size, norm_kind, blur_std, blur_npix, upsample_srf_scale, levels,
-                      plot=False, title=None):
+                      plot=False, title=None, polarity=1):
     srf_raw = srf.copy()
     if blur_npix > 0:
         srf = smooth_rf(rf=srf, blur_std=blur_std, blur_npix=blur_npix)
@@ -198,7 +198,8 @@ def _compute_contours(srf, pixel_size, norm_kind, blur_std, blur_npix, upsample_
         srf_pixel_size = pixel_size
 
     if norm_kind != 'none':
-        srf = normalize(srf, norm_kind=norm_kind)
+        # Normalize the sRF of positive polarity, so that e.g. 'zero_one' maps an OFF peak to -1 (not to 0)
+        srf = polarity * normalize(polarity * srf, norm_kind=norm_kind)
 
     srf_contours = dict()
     srf_contours_um2 = dict()
