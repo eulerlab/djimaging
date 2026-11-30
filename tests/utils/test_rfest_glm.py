@@ -632,7 +632,6 @@ def test_compute_ci_prediction_bounds_enclose_prediction():
     assert np.all(np.asarray(model.y_pred_upper['opt']['train']) >= y_pred - 1e-12)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: _get_response_variance overwrites y_pred without the fitted gain R")
 def test_compute_ci_prediction_includes_fitted_gain():
     rng = np.random.default_rng(0)
     X = rng.normal(size=(120, 6))

@@ -1000,6 +1000,7 @@ class GLM(_RFEstGLM):
         y_pred_filters_lower = {}
 
         intercept = self.intercept['opt' if (w_type == 'opt') and self.fit_intercept else self.init_method]
+        R = self.R['opt' if (w_type == 'opt') and self.fit_R else self.init_method]
 
         for name in X:
             if name in S:
@@ -1016,8 +1017,8 @@ class GLM(_RFEstGLM):
             y_pred_filters_lower[name] = self.fnl(lin - 2 * y_se[name], kind=self.filter_nonlinearity[name])
 
         def _out(filters):
-            return self.fnl(jnp.array([filters[name] for name in X]).sum(0) + intercept['global'],
-                            kind=self.output_nonlinearity)
+            return R['global'] * self.fnl(jnp.array([filters[name] for name in X]).sum(0) + intercept['global'],
+                                          kind=self.output_nonlinearity)
 
         if w_type not in self.y_pred_lower:
             self.y_pred_lower[w_type] = {}
