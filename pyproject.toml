@@ -53,6 +53,21 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["."]
 
+[tool.coverage.run]
+# relative_files: needed by the CI coverage action (py-cov-action/python-coverage-comment-action).
+# omit: same scope as tools/coverage_gaps.py, so the README badge matches its "in scope" figure.
+source = ["djimaging"]
+relative_files = true
+omit = [
+    "djimaging/user/*",
+    "djimaging/notebooks/*",
+    "djimaging/autorois/*",
+    "djimaging/djconfig/*",
+    "djimaging/schemas/*",
+    "*/_new_table_example.py",
+    "*/__init__.py",
+]
+
 [tool.pytest.ini_options]
 markers = ["dependency: mark a test as a dependency"]
 filterwarnings = [
