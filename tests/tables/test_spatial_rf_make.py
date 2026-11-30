@@ -112,7 +112,6 @@ def _assert_gauss_close(entry, amp):
     assert 0.7 < entry['rf_qidx'] < 1.
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: Gauss fit collapses to amplitude 0 / stddev 0 for some clean noisy RFs")
 def test_gauss_make_noisy_rfs_fit_reliably():
     # SNR 20; for several noise seeds the unbounded stddev collapsed to 0 and the fit to amplitude 0 (qi 0).
     for seed in range(16):

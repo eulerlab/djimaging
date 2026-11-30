@@ -141,9 +141,13 @@ def srf_gauss_model(srf, polarity=None, center=None):
     else:
         fixed_params = dict()
 
+    # Unbounded stddevs can collapse to 0 (amplitude 0) for noisy RFs; same bounds as the DoG center
+    stdlim = (0.1 * std0, 10. * std0)
+
     model = Gaussian2D(
         amplitude=amp0, x_mean=x0, y_mean=y0, x_stddev=std0, y_stddev=std0,
-        bounds={'amplitude': amplim, 'x_mean': xlim, 'y_mean': ylim}, fixed=fixed_params)
+        bounds={'amplitude': amplim, 'x_mean': xlim, 'y_mean': ylim, 'x_stddev': stdlim, 'y_stddev': stdlim},
+        fixed=fixed_params)
 
     return model
 
