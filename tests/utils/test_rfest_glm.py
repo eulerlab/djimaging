@@ -81,8 +81,6 @@ def test_glm_fnl_delegates_to_apply_nonlinearity():
     np.testing.assert_allclose(np.asarray(GLM().fnl(jnp.asarray(X_NL), kind='tanh')), np.tanh(X_NL))
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: softplus = log(1 + exp(x)) overflows to inf for large x and "
-                                       "underflows to 0 for very negative x")
 def test_apply_nonlinearity_softplus_is_numerically_stable():
     x = jnp.asarray([-50., 0., 800.])
     out = np.asarray(apply_nonlinearity(x, 'softplus'))

@@ -76,7 +76,7 @@ def basis_projections_to_device(basis_projections: dict, dtype=np.float32) -> di
 def apply_nonlinearity(x, kind):
     """Apply a named nonlinearity."""
     if kind == 'softplus':
-        return jnp.log(1. + jnp.exp(x))
+        return jax.nn.softplus(x)
     elif kind == 'exponential':
         return jnp.exp(x)
     elif kind == 'softmax':
