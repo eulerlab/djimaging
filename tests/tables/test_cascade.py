@@ -275,7 +275,6 @@ def test_cascade_traces_key_source_with_bound_classes():
     assert isinstance(vars(CascadeTracesTemplate)['key_source'].fget(table), _Product)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: key_source calls .proj() on the bound table class and silently returns None")
 def test_cascade_spikes_key_source_with_bound_classes():
     table = make_fake(CascadeSpikesTemplate, [], presentation_table=class_rel([{}]),
                       cascade_params_table=class_rel([{}]), cascadetraces_params_table=class_rel([{}]))

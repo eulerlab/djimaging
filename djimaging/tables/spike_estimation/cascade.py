@@ -264,7 +264,7 @@ class CascadeSpikesTemplate(dj.Computed):
         try:
             return (self.presentation_table().proj()
                     * self.cascade_params_table().proj()
-                    * self.cascadetraces_params_table.proj())
+                    * self.cascadetraces_params_table().proj())
         except (AttributeError, TypeError):
             return None
 
