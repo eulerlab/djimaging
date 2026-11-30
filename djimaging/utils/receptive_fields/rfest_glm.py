@@ -80,7 +80,7 @@ def apply_nonlinearity(x, kind):
     elif kind == 'exponential':
         return jnp.exp(x)
     elif kind == 'softmax':
-        z = jnp.exp(x)
+        z = jnp.exp(x - x.max())  # shift by the max to avoid overflow, the ratio is unchanged
         return 100. * z / z.sum()
     elif kind == 'sigmoid':
         return 1. / (1. + jnp.exp(-x))

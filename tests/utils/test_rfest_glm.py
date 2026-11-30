@@ -89,7 +89,6 @@ def test_apply_nonlinearity_softplus_is_numerically_stable():
     np.testing.assert_allclose(grad, _sigmoid(np.array([-50., 0., 800.])), rtol=1e-10)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: softmax exponentiates without subtracting the max and overflows")
 def test_apply_nonlinearity_softmax_is_numerically_stable():
     x = jnp.asarray([1000., 1000., 999.])
     expected = 100. * np.exp([1., 1., 0.]) / np.exp([1., 1., 0.]).sum()
