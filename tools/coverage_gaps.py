@@ -12,8 +12,12 @@ Usage (from the repo root, with the project venv active):
 
 Output is intentionally short: one line per module, ranked by missed statements.
 Modules marked `done` or `skip` in tools/test_campaign.md are hidden unless --all is given.
+Needs the `dev` extra (`uv pip install -e ".[dev]"`, provides `coverage`). Temp files are named per checkout, so
+parallel git worktrees don't clash; a worktree has no baseline `.coverage`, so --tests then reports the new tests alone.
 """
 import argparse
+import hashlib
+import importlib.util
 import json
 import re
 import subprocess
@@ -26,7 +30,9 @@ LEDGER = ROOT / "tools" / "test_campaign.md"
 EXCLUDE = ("djimaging/user/", "djimaging/notebooks/", "djimaging/autorois/", "djimaging/djconfig/",
            "djimaging/schemas/", "_new_table_example", "__init__.py")
 DATA_FILE = ROOT / ".coverage"
-JSON_FILE = Path(tempfile.gettempdir()) / "djimaging_cov_report.json"  # not .coverage.*: coverage treats that as data
+# Temp files are per checkout (parallel worktrees), and not named .coverage.*: coverage treats that as data
+TMP_PREFIX = Path(tempfile.gettempdir()) / f"djimaging_cov_{hashlib.md5(str(ROOT).encode()).hexdigest()[:8]}"
+JSON_FILE = Path(f"{TMP_PREFIX}_report.json")
 
 
 def run_tests():
@@ -48,7 +54,7 @@ def to_json(data_file=DATA_FILE):
 
 def run_targeted(tests):
     """Run only `tests` under coverage into a throw-away data file; return that file."""
-    data_file = Path(tempfile.gettempdir()) / "djimaging_cov_targeted"
+    data_file = Path(f"{TMP_PREFIX}_targeted")
     data_file.unlink(missing_ok=True)
     cmd = [sys.executable, "-m", "coverage", "run", f"--data-file={data_file}", "--source=djimaging",
            "-m", "pytest", "-q", "-p", "no:cacheprovider", *tests]
@@ -93,6 +99,9 @@ def main():
     ap.add_argument("--all", action="store_true")
     a = ap.parse_args()
 
+    if importlib.util.find_spec("coverage") is None:
+        sys.exit('`coverage` is not installed: uv pip install -e ".[dev]"')
+
     if a.tests and not a.module:
         sys.exit("--tests needs --module")
     before = None
@@ -101,10 +110,10 @@ def main():
         data_file = new_file
         if DATA_FILE.exists():
             before = {k.replace("\\", "/"): v for k, v in to_json(DATA_FILE).items()}
-            comb = Path(tempfile.gettempdir()) / "djimaging_cov_combined"
+            comb = Path(f"{TMP_PREFIX}_combined")
             comb.unlink(missing_ok=True)
             import shutil
-            base_copy = Path(tempfile.gettempdir()) / "djimaging_cov_baseline"
+            base_copy = Path(f"{TMP_PREFIX}_baseline")
             shutil.copyfile(DATA_FILE, base_copy)
             subprocess.run([sys.executable, "-m", "coverage", "combine", "-q", "--keep", f"--data-file={comb}",
                             str(base_copy), str(new_file)], cwd=ROOT, check=True)
