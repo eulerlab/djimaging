@@ -385,3 +385,18 @@ DJ_USER=root DJ_PASS=datajoint pytest -q tests/integration
 
 docker stop djimaging-mysql-test
 ```
+
+### Skipped tests
+
+Some tests skip themselves when their prerequisites are missing. To run them:
+
+- **Real test data** (`test_autoshift.py`, `test_orientation.py`, `test_scanm_utils.py`): set `DJIMAGING_TEST_DATA`
+  to the folder with the data (default `<repo>/test_data`; tests with a missing file are skipped), e.g.
+  `DJIMAGING_TEST_DATA=/path/to/DataJointTestData pytest -q tests --ignore=tests/integration`.
+- **MySQL integration tests** (`tests/integration`): set `DJ_TEST_MYSQL=1` and point to a MySQL server, either with
+  `DJ_TEST_CONFIG=<dj config file>` or `DJ_HOST`/`DJ_PORT`/`DJ_USER`/`DJ_PASS` (defaults `127.0.0.1:3306`,
+  `root`/`datajoint`). On a shared server set a unique `DJ_TEST_SCHEMA=<prefix>`: the run aborts if one of the
+  schemas `<prefix>_tutorial/_motion/_motion_refine/_stimulator/_history` exists, and only schemas created by the run
+  are dropped. Your account needs CREATE/DROP rights for that prefix.
+- **Optional packages**: `torch`, `pytorch_lightning` and `torchvision` (autorois models, `autorois` extra),
+  `ipycanvas`, `cv2`, `rfest` (`rf` extra), `jupytext`, `pynwb`. Install the missing ones to run the matching tests.
