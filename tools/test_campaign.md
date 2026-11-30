@@ -30,9 +30,12 @@ djimaging/utils/receptive_fields/glm_utils.py | todo | 74%; the missed lines are
 djimaging/tables/receptivefield/spatial_rf.py | done | 28% -> 98%; 3 bugs found, 3 fixed (2 in spatial_rf_utils): unbounded Gaussian stddevs collapsed noisy fits to 0, SLSQP absolute tolerance made fits depend on sRF scale (both change stored values on repopulation), DoG make crashed on an all-zero sRF; table methods tested with fakes
 djimaging/tables/location/outline.py | done | 31% -> 79%; 0 bugs found; make() of OutlineAbs/OutlineRel tested with fakes (FakeRel.to_arrays gained include_key); plot1 untested
 djimaging/tables/motion_correction/motion_detection.py | done | 37% -> 64%; 0 bugs found; module helpers and make/get_motion/get_reference tested with fakes and a patched load_stacks on synthetic motion; plotting untested
-djimaging/tables/receptivefield/fast_sta.py | done | 41% -> 78%; 0 bugs found; params, make_fetch/compute/insert (STA recovery on synthetic noise) and FastStaQuality tested with fakes; plots/populate untested
+djimaging/tables/receptivefield/fast_sta.py | done | 41% -> 78%; 0 bugs found; params, make_fetch/compute/insert (STA recovery on synthetic noise) and FastStaQuality tested with fakes; plots/populate untested; later fix 592f446: FastStaQuality baseline only from acausal lags, else NULL (user decision)
 djimaging/tables/motion_correction/motion_trust.py | done | 26% -> 66%; 0 bugs found; make/valid_repeats tested with fakes and synthetic motion; plot1 untested
 djimaging/tables/receptivefield/srf_contour.py | done | 48% -> 96%; 1 bug found, 1 fixed: OFF sRFs got no contours with norm_kind='zero_one' (changes stored values for those); table methods tested with fakes
+djimaging/tables/ipl/ipl.py | done | 32% -> 96%; 4 bugs found, 4 fixed (plot/GUI only, make() correct): borders drawn to hard-coded x=63, plt.cm.get_cmap removed in matplotlib 3.9, gui sliders not bound (bot/top vs left/right), slider max used field width instead of depth
+djimaging/tables/misc/highres_alignment.py | done | 25% -> 52%; 0 bugs found; make and helpers tested with fakes on synthetic shifted fields; rest is plot1/plot
+djimaging/tables/motion_correction/motion_roi_mask.py | done | 31% -> 81%; 0 bugs found; both mask sources, shift signs, subpixel per-ROI shifts tested with fakes (_fake_dj.FilterRel added); plot1 untested
 
 ## Known suspicions not yet tested
 
@@ -56,9 +59,15 @@ djimaging/tables/receptivefield/srf_contour.py | done | 48% -> 96%; 1 bug found,
 - `MotionDetection.make` crashes (np.ptp/np.max of an empty array) when a presentation has fewer frames than
   `shift_bin_frames`.
 - `get_rf_timing_params`: `ceil(filter_dur_s_past / dt)` is not robust to float error (dt 0.09999999999999964 gives 4 taps for 0.3 s).
-- `FastStaQuality.make`: with filter_dur_s_future=0 the 'acausal' baseline window (last 0.1 s of rf_time) is causal, so fast
-  responses inflate noise_std; a single time bin (T=1) crashes (`int(round(nan))`).
 - `FastSta.make_compute`: a trace ending just before the last stimulus frame becomes all-NaN after `finalize_trace`, dropping the RF.
 - `MotionTrust.make`: if z is finite only before stimulus onset, `dz_max_um` is stored as NaN (not None) with a warning.
-- `RfContours.make`: if any level has no contour, largest_contour_ratio=0 and area/cdia/irregular_index are NaN even when the
-  first level has one; this drops the ROI from RfContourMetrics (maybe an intended quality gate).
+- `RoiIplDepth.make` with `thick=0` divides by zero (inf/nan ipl_depth); nothing validates `thick > 0`.
+- IPL plots draw the image with `extent=(0, nx, 0, ny)` (pixel centres at i+0.5) but borders and ROI centres at index i:
+  half-pixel visual offset in the GUI.
+- `registration.xcorr_disp` (via `align_highres`): subpixel shift biased toward 0 on small fields (true 2.4 px -> 2.2-2.3 px
+  at 48-64 px, 2.4 at 128 px; worse with vessel-like structure). Probably the taper/edge content.
+
+## Decided (not bugs)
+
+- `RfContours.make`: if any level has no contour, area/cdia/irregular_index are NaN and the ROI is dropped from
+  RfContourMetrics, even when the first level has a contour. Intended quality gate (user, 2026-11-30).
