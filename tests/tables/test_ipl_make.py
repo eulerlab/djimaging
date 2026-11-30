@@ -238,7 +238,6 @@ def test_plot_field_and_fit_border_lines_reach_right_value_at_last_column(nx):
     _check_border_lines(nx)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: plot_field uses plt.cm.get_cmap, removed in matplotlib 3.9")
 def test_plot_field_smoke():
     import matplotlib.pyplot as plt
     mask = _mask(16, 32, [(3, 10), (8, 20)])

@@ -244,7 +244,7 @@ class RoiIplDepthTemplate(dj.Computed):
         roi_idxs, ipl_depths = (self & key).to_arrays('roi_id', 'ipl_depth')
 
         # get colormap for ipl depths
-        cmap = plt.cm.get_cmap('viridis')
+        cmap = plt.get_cmap('viridis')
 
         vmin = np.minimum(0., np.min(ipl_depths))
         vmax = np.maximum(1., np.max(ipl_depths))
