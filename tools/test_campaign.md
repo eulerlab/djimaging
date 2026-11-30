@@ -22,8 +22,23 @@ djimaging/utils/receptive_fields/srf_contour_utils.py | done | PR 91
 djimaging/utils/receptive_fields/split_rf_utils.py | done | PR 91
 djimaging/tables/core/preprocesstraces.py | done | PR 91
 djimaging/tables/core/roi_mask.py | done | before 30%; only module-level pure helpers tested (_roi_mask_source_from_path, _get_autorois_model, _predict_roi_mask, _remove_vessel_rois, load_stack_data, load_default_autorois_models); 0 bugs found; rest lives in table methods needing MySQL (after-coverage not re-measured, .coverage is stale)
+djimaging/tables/misc/corr_map.py | done | 37% -> 66%; 3 bugs found, 3 fixed: cross_correlate_images zero-lag index for odd sizes, max_shift window wrapping, CrossCondCorrMap with non-default _split_cond; rest is make/plot needing MySQL
+djimaging/tables/spike_estimation/cascade.py | done | 35% -> 72%; 3 bugs found, 3 fixed: CascadeSpikes key_source/populate called proj() on the bound class (key_source None, populate() crash), compute_dff kept the raw trace when the percentile range was zero; plus CascadeSpikes.cascade_commit and a warning for Cascade before the issue #90 off-by-one fix; plot methods untested
+djimaging/utils/receptive_fields/rfest_glm.py | done | 78% -> 95%; 6 bugs found, 6 fixed: MLE slice off-by-one (changes mle-initialized fits), stable softplus/softmax, predict without spline basis, compute_ci gain R and projected-matrix crash; rest is GPU/import glue
+djimaging/tables/receptivefield/rf_offset.py | skip | 37%; module-level helpers (compute_rf_roi_offset, fit_affine_roi_to_rf) are already covered, the missed lines are table methods needing MySQL
+djimaging/utils/receptive_fields/glm_utils.py | todo | 74%; the missed lines are mostly plotting (plot_rf_summary, plot_test_rf_quality), little numeric logic left
 
 ## Known suspicions not yet tested
 
 - `Snippets._pad_trace = True` may drop a complete last repetition when the trace ends exactly at its end.
 - `srf_dog_model_from_params` is fixed and tested but nothing calls it (candidate for removal).
+- `cross_correlate_images`: a zero-variance image gives NaN max_corr and an arbitrary shift; values zeroed outside
+  max_shift can win argmax when every correlation inside the window is negative.
+- `CascadeSpikesTemplate.populate` ORs multiple positional restrictions when selecting param rows but ANDs them in
+  `super().populate`.
+- `CascadeTracesTemplate.make` crashes on empty triggertimes (`triggertimes[0]`); the `stim_start is not None` check
+  is dead code.
+- `rfest_glm` (copied from rfest): with `best_train_cost` the chosen index is argmin of the cost *before* step j but
+  the parameters *after* step j are returned; a NaN metric is picked as best by `_best_index` and `_fit_hps`;
+  `num_iters=0` crashes; `y_pred['opt']` is the stopping iteration's prediction, not the best model's, unless
+  `compute_ci=True`; a negative gain R swaps the upper and lower CI bounds.
