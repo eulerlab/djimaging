@@ -137,7 +137,7 @@ class RfContoursTemplate(dj.Computed):
 
         srf_contours, srf_contours_um2, srf_contours_cdia_um = _compute_contours(
             srf, pixel_size_x_um, norm_kind, blur_std, blur_npix, upsample_srf_scale,
-            [lvl * polarity for lvl in levels], plot=plot, title=str(key))
+            [lvl * polarity for lvl in levels], plot=plot, title=str(key), polarity=polarity)
 
         return srf_contours, srf_contours_um2, srf_contours_cdia_um
 
@@ -186,16 +186,20 @@ class RfContoursTemplate(dj.Computed):
 
 
 def _compute_contours(srf, pixel_size, norm_kind, blur_std, blur_npix, upsample_srf_scale, levels,
-                      plot=False, title=None):
+                      plot=False, title=None, polarity=1):
     srf_raw = srf.copy()
     if blur_npix > 0:
         srf = smooth_rf(rf=srf, blur_std=blur_std, blur_npix=blur_npix)
 
     if upsample_srf_scale > 1:
         srf = resize_srf(srf, scale=upsample_srf_scale)
+        srf_pixel_size = pixel_size / upsample_srf_scale
+    else:
+        srf_pixel_size = pixel_size
 
     if norm_kind != 'none':
-        srf = normalize(srf, norm_kind=norm_kind)
+        # Normalize the sRF of positive polarity, so that e.g. 'zero_one' maps an OFF peak to -1 (not to 0)
+        srf = polarity * normalize(polarity * srf, norm_kind=norm_kind)
 
     srf_contours = dict()
     srf_contours_um2 = dict()
@@ -208,11 +212,11 @@ def _compute_contours(srf, pixel_size, norm_kind, blur_std, blur_npix, upsample_
             set_long_title(fig=fig, title=title, y=1, va='bottom')
 
         plot_srf(srf_raw, ax=axs[0], pixelsize=pixel_size)
-        plot_srf(srf, ax=axs[1], pixelsize=pixel_size / upsample_srf_scale)
+        plot_srf(srf, ax=axs[1], pixelsize=srf_pixel_size)
 
     for i, level in enumerate(levels):
         cntrs, cntrs_size = compute_contour(
-            srf, level, pixel_size_um=pixel_size / upsample_srf_scale, plot=plot, ax=axs[i + 2] if plot else None)
+            srf, level, pixel_size_um=srf_pixel_size, plot=plot, ax=axs[i + 2] if plot else None)
 
         # Sort by size, largest first
         sort_index = np.argsort(cntrs_size)[::-1]

@@ -45,7 +45,8 @@ class UserInfoTemplate(dj.Manual):
         cond2_loc=NULL                  :int32       # string location for condition 2 (e.g. pharmacological)
         cond3_loc=NULL                  :int32       # string location for condition 3 (e.g. pharmacological)
         opticdisk_alias='od_opticdisk_opticdisc'  :varchar(191)  # alias(es) for optic disk (separated by _)
-        outline_alias='outline_edge'    :varchar(191)  # alias(es) for retinal outline / edge (separated by _)
+        outline_alias='outline_edge_wings' :varchar(191)  # alias(es) for retinal outline / edge (separated by _)
+        structure_alias='structure_vessel_vessels' :varchar(191)  # alias(es) for other structures, e.g. vessels
         highres_alias='hq_hr_highresolution_512' :varchar(191)  # alias(es) for high resolution stack
         mask_alias='chirp_mb_movingbar' :varchar(191)  # Ordered alias(es) for field roi mask (separated by _)
         pre_data_dir='Pre'              :varchar(32)  # directory for h5 data files

@@ -31,8 +31,16 @@ def test_definition_indicator():
 
 
 # field
+def test_definition_region():
+    _test_definition(core.RegionTemplate)
+
+
 def test_definition_field():
     _test_definition(core.FieldTemplate)
+
+
+def test_definition_retina_orientation():
+    _test_definition(core.RetinaOrientationTemplate)
 
 
 def test_definition_roi():
