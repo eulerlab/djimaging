@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-`djimaging` is a library of reusable **DataJoint 2** table templates (and helpers) for 2-photon imaging pipelines of the Euler lab. It targets a shared MySQL 8 server; there is no local DB setup. Python >=3.10, dependencies managed with [uv](https://docs.astral.sh/uv/) (`uv.lock`, `.venv` present).
+`djimaging` is a library of reusable **DataJoint 2** table templates (and helpers) for 2-photon imaging pipelines of the Euler lab. It targets a shared MySQL 8 server; there is no local DB setup. Python >=3.11, dependencies managed with [uv](https://docs.astral.sh/uv/) (`uv.lock`, `.venv` present).
 
 ## Commands
 

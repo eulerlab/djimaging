@@ -798,7 +798,7 @@ build-backend = "setuptools.build_meta"
 name = {toml_str(package)}
 version = "0.0.1"
 description = {toml_str(f'djimaging project {project}: DataJoint schema, tables and notebooks')}
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     {toml_str(djimaging_dep)},
 ]

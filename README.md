@@ -1,7 +1,7 @@
 [![Unit tests](https://github.com/eulerlab/djimaging/actions/workflows/python-app.yml/badge.svg?branch=main)](https://github.com/eulerlab/djimaging/actions/workflows/python-app.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/eulerlab/djimaging/python-coverage-comment-action-data/endpoint.json)](https://github.com/eulerlab/djimaging/tree/python-coverage-comment-action-data)
 [![MySQL integration](https://github.com/eulerlab/djimaging/actions/workflows/mysql-integration.yml/badge.svg?branch=main)](https://github.com/eulerlab/djimaging/actions/workflows/mysql-integration.yml)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue?logo=python&logoColor=white)](pyproject.toml)
 [![DataJoint](https://img.shields.io/badge/DataJoint-2.3-orange)](https://docs.datajoint.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
@@ -63,7 +63,7 @@ If you need them, install them yourself, preferably in a separate environment, e
 
 The `spike_estimation` tables (`CascadeTraces`, `CascadeSpikes`) use [Cascade](https://github.com/HelmchenLabSoftware/Cascade),
 which is **not** a package dependency: it is not on PyPI, and its `setup.py` pins Python 3.7, `tensorflow==2.3` and
-`keras==2.3.1`, which conflicts with the core dependencies (Python >=3.10, `numpy>=2`). Its pretrained models also
+`keras==2.3.1`, which conflicts with the core dependencies (Python >=3.11, `numpy>=2`). Its pretrained models also
 live in a folder of the Cascade repository. So use a git checkout of Cascade:
 
 1. Clone it: `git clone https://github.com/HelmchenLabSoftware/Cascade.git`. Use commit `bcc0014` (2026-10-27) or
