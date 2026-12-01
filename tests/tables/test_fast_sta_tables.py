@@ -255,8 +255,44 @@ def test_prepare_sta_params_default_nframes_per_trigger():
 def test_select_params_requires_single_param_set():
     params_table = FakeRel(rows=[dict(dnoise_params_id=1), dict(dnoise_params_id=2)])
     table = _sta_table(params_table=params_table, key_source=FakeRel())
-    with pytest.raises(NotImplementedError, match='Only one parameter set'):
+    with pytest.raises(NotImplementedError, match='Only one parameter set supported, but the restrictions select 2'):
         table.prepare_sta_params()
+
+
+class _RestrictableRel(FakeRel):
+    """Relation whose restriction by the key source (`empty_rel`) is empty, e.g. a params table without traces."""
+
+    def __init__(self, rows, empty_rel):
+        super().__init__(rows=rows)
+        self.empty_rel = empty_rel
+
+    def __and__(self, other):
+        return FakeRel(rows=[]) if other is self.empty_rel else self
+
+
+def test_select_params_no_input_traces():
+    """A parameter set exists, but no presentation with input traces: not reported as several parameter sets."""
+    key_source = FakeRel(rows=[])
+    params_table = _RestrictableRel(rows=[dict(dnoise_params_id=1)], empty_rel=key_source)
+    table = _sta_table(params_table=params_table, key_source=key_source, traces_table=FakeRel())
+    with pytest.raises(ValueError, match='No input traces found'):
+        table.prepare_sta_params(dict(dnoise_params_id=1))
+
+
+def test_select_params_no_param_set():
+    table = _sta_table(params_table=FakeRel(rows=[]), key_source=FakeRel(rows=[]), traces_table=FakeRel())
+    with pytest.raises(ValueError, match='No parameter set'):
+        table.prepare_sta_params(dict(dnoise_params_id=3))
+
+
+def test_populate_without_input_traces_warns_and_does_nothing():
+    key_source = FakeRel(rows=[])
+    params_table = _RestrictableRel(rows=[dict(dnoise_params_id=1)], empty_rel=key_source)
+    table = make_fake(FastStaTemplate, ['populate'], params_table=params_table, key_source=key_source,
+                      traces_table=FakeRel())
+    with pytest.warns(UserWarning, match='no input traces found'):
+        result = table.populate(dict(dnoise_params_id=1))
+    assert result == {"success_count": 0, "error_list": []}
 
 
 # FastStaParams.add_default

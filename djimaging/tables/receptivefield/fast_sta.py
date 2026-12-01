@@ -35,6 +35,11 @@ from djimaging.utils.trace_utils import get_mean_dt, align_trace_to_stim
 DEFAULT_N_JOBS = 30
 
 
+def _table_name(table) -> str:
+    """Class name of a table given as class or instance, for messages."""
+    return table.__name__ if isinstance(table, type) else type(table).__name__
+
+
 class _FetchedData(str):
     """Data returned by `make_fetch`.
 
@@ -293,10 +298,21 @@ class FastStaTemplate(dj.Computed):
         Restrictions are applied to the key source, so they may also restrict presentations or traces
         (e.g. by field), as long as they leave exactly one parameter set.
         """
-        params_table = self.params_table() & (self.key_source & dj.AndList(restrictions))
-        if len(params_table) != 1:
-            raise NotImplementedError("Only one parameter set supported. Provide `restrictions` that selects one.")
-        return params_table
+        restriction = dj.AndList(restrictions)
+        params_table = self.params_table() & (self.key_source & restriction)
+        n_params = len(params_table)
+        if n_params == 1:
+            return params_table
+        if n_params > 1:
+            raise NotImplementedError(
+                f"Only one parameter set supported, but the restrictions select {n_params}: "
+                f"{params_table.proj().to_dicts()}. Provide `restrictions` that select one.")
+        if len(self.params_table() & restriction) == 0:
+            raise ValueError(f"No parameter set in {_table_name(self.params_table)} matches the restrictions "
+                             f"{list(restrictions)}.")
+        raise ValueError(f"No input traces found for the restrictions {list(restrictions)}: no presentation of the "
+                         f"selected parameter set has entries in {_table_name(self.traces_table)}. "
+                         f"Populate it first.")
 
     def prepare_sta_params(self, *restrictions) -> dict:
         """Fetch and prepare STA parameters from the params table.
@@ -314,7 +330,9 @@ class FastStaTemplate(dj.Computed):
         Raises
         ------
         NotImplementedError
-            If the restrictions do not select exactly one parameter set.
+            If the restrictions select more than one parameter set.
+        ValueError
+            If the restrictions select no parameter set or no presentation with input traces.
         """
         params_table = self._select_params(*restrictions)
 
@@ -400,8 +418,17 @@ class FastStaTemplate(dj.Computed):
         Raises
         ------
         NotImplementedError
-            If the restrictions do not select exactly one parameter set.
+            If the restrictions select more than one parameter set.
+        ValueError
+            If the restrictions select no parameter set.
         """
+        if len(self.key_source & dj.AndList(restrictions)) == 0 and len(
+                self.params_table() & dj.AndList(restrictions)) > 0:
+            warnings.warn(f"{self.__class__.__name__}: no input traces found for the restrictions "
+                          f"{list(restrictions)}, nothing to populate. Populate "
+                          f"{_table_name(self.traces_table)} first.")
+            return {"success_count": 0, "error_list": []}
+
         make_kwargs = dict(make_kwargs or {})
         with threadpool_limits(limits=n_jobs):
             make_kwargs['sta_params'] = self.prepare_sta_params(*restrictions)
