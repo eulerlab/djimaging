@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTER = "structural"
 # Copies of a response recording, named as structural recordings (positions as in the synthetic file names)
-# Series labels have the Field key parts (field/region/cond1); no condition in the name gives the default `control`
+# Series labels have the Field key parts (field/region/cond1); these names have no condition: the default `control`
 STRUCTURAL = {
     "SYN_SUBJECT_REGION_Vessels_0": ("structure", "Vessels/REGION/control", 0),
     "SYN_SUBJECT_REGION_Vessels_1": ("structure", "Vessels/REGION/control", 1),
@@ -118,4 +118,5 @@ def test_structural_recording_pipeline(history_schema, structural_data_dir):
     assert set(landmarks["image_source"]) == {"StructuralRecording.StackAverages"}
     assert set(landmarks.loc[["SYN_SUBJECT_REGION_Vessels_0", "SYN_SUBJECT_REGION_Vessels_1"], "field"]) == {
         "Vessels/REGION/control"}
-    assert list(fields.loc[fields["status"] == "response", "field"]) == ["FIELD0/REGION/control"]
+    # cond1 of the response recordings from their names (..._chirp_TEST)
+    assert list(fields.loc[fields["status"] == "response", "field"]) == ["FIELD0/REGION/TEST"]
