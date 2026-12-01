@@ -20,10 +20,11 @@ pytestmark = pytest.mark.skipif(
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTER = "structural"
 # Copies of a response recording, named as structural recordings (positions as in the synthetic file names)
+# Series labels have the Field key parts (field/region/cond1); no condition in the name gives the default `control`
 STRUCTURAL = {
-    "SYN_SUBJECT_REGION_Vessels_0": ("structure", "Vessels/REGION", 0),
-    "SYN_SUBJECT_REGION_Vessels_1": ("structure", "Vessels/REGION", 1),
-    "SYN_SUBJECT_REGION_outline1": ("outline", "outline/REGION", 1),
+    "SYN_SUBJECT_REGION_Vessels_0": ("structure", "Vessels/REGION/control", 0),
+    "SYN_SUBJECT_REGION_Vessels_1": ("structure", "Vessels/REGION/control", 1),
+    "SYN_SUBJECT_REGION_outline1": ("outline", "outline/REGION/control", 1),
     "SYN_SUBJECT_REGION_OD": ("od", "optic disc", None),
 }
 
@@ -106,7 +107,7 @@ def test_structural_recording_pipeline(history_schema, structural_data_dir):
 
     # Nothing left to populate (a recording is never retried)
     assert len(s.StructuralRecording().key_source - s.StructuralRecording().proj()) == 0
-    ax = s.StructuralRecording().plot_series(exp_key, series="Vessels/REGION")
+    ax = s.StructuralRecording().plot_series(exp_key, series="Vessels/REGION/control")
     plt.close(ax.figure)
 
     # Exposure history report: images of the landmarks from the table, not from the files
@@ -116,5 +117,5 @@ def test_structural_recording_pipeline(history_schema, structural_data_dir):
     assert set(landmarks.index) == set(STRUCTURAL)
     assert set(landmarks["image_source"]) == {"StructuralRecording.StackAverages"}
     assert set(landmarks.loc[["SYN_SUBJECT_REGION_Vessels_0", "SYN_SUBJECT_REGION_Vessels_1"], "field"]) == {
-        "Vessels/REGION"}
-    assert list(fields.loc[fields["status"] == "response", "field"]) == ["FIELD0/REGION"]
+        "Vessels/REGION/control"}
+    assert list(fields.loc[fields["status"] == "response", "field"]) == ["FIELD0/REGION/control"]

@@ -4,6 +4,7 @@ import uuid
 from contextlib import contextmanager
 
 import pytest
+from datajoint.errors import DataJointError
 
 
 def test_schema_name(suffix: str) -> str:
@@ -31,7 +32,19 @@ def new_test_schema(connection, schema, suffix: str):
                     f"another DJ_TEST_SCHEMA.", returncode=1)
     created = False
     try:
-        activate_schema(schema, schema_name=schema_name)
+        try:
+            activate_schema(schema, schema_name=schema_name)
+        except DataJointError as e:
+            exists_now = connection.query(
+                "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = %s",
+                args=(schema_name,)).fetchone()[0]
+            if exists_now:  # Created here (it did not exist before); the error is about something else
+                created = True
+                raise
+            user = connection.query("SELECT CURRENT_USER()").fetchone()[0]
+            pytest.exit(f"Could not create test schema `{schema_name}` as {user}: {e}\nSet DJ_TEST_SCHEMA to a prefix "
+                        f"this account may create schemas under (see `SHOW GRANTS;`), e.g. "
+                        f"DJ_TEST_SCHEMA=<username>_djitest.", returncode=1)
         created = True
         yield schema_name
     finally:
