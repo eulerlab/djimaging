@@ -26,8 +26,8 @@ def parse_stimulus_log(log_path: str, verbose: bool = True) -> Tuple[List[Dict],
         - stimMD5: MD5 hash of the stimulus
         - t_abs_s: Absolute time from log start (seconds)
         - t_since_last_s: Time since last stimulus ended (seconds)
-        - t_start: Start time
-        - t_end: End time
+        - t_start: Start date and time (datetime)
+        - t_end: End date and time (datetime)
         - t_dur_s: Duration in seconds
         - aborted: Whether stimulus was aborted
         - t_dur_s_calc: Calculated duration based on frames
@@ -54,13 +54,13 @@ def parse_stimulus_log(log_path: str, verbose: bool = True) -> Tuple[List[Dict],
             nLinesTotal += 1
             sDateTime = line[:15]
             sInfoType = line[15:23].strip().upper()
-            sMsg = line[23:len(line) - 1].strip()
+            sMsg = line[23:].strip()
 
             try:
                 dt = datetime.strptime(sDateTime, "%Y%m%d_%H%M%S")
             except ValueError:
                 continue
-            if nLinesTotal == 1:
+            if dt_log_start is None:
                 dt_log_start = dt
                 dt_last_end = dt_log_start
 
@@ -102,7 +102,7 @@ def parse_stimulus_log(log_path: str, verbose: bool = True) -> Tuple[List[Dict],
                     "stimMD5": data.get("stimMD5", ""),
                     "t_abs_s": t_diff,
                     "t_since_last_s": t_diff_last,
-                    "t_start": dt.time(),
+                    "t_start": dt,
                 }
 
             elif stimState in ["ABORTED", "FINISHED"]:
@@ -122,7 +122,7 @@ def parse_stimulus_log(log_path: str, verbose: bool = True) -> Tuple[List[Dict],
                     t_diff = (dt - dt_start).total_seconds()
                     stimInfo.update({
                         "aborted": stimState == "ABORTED",
-                        "t_end": dt.time(),
+                        "t_end": dt,
                         "t_dur_s": t_diff,
                     })
                     stims.append(stimInfo)
@@ -136,10 +136,10 @@ def parse_stimulus_log(log_path: str, verbose: bool = True) -> Tuple[List[Dict],
             elif "nFrames" in data:
                 # Frame statistics arrive after FINISHED, so nStims-1 is correct here.
                 if nStims > 0:
-                    stims[nStims - 1].update({
-                        "t_dur_s_calc": data["nFrames"] / data["avgFreq_Hz"],
-                        "nDroppedFrames": data["nDroppedFrames"],
-                    })
+                    stims[nStims - 1]["nDroppedFrames"] = data["nDroppedFrames"]
+                    # QDSpy logs avgFreq_Hz=0 if no frame duration was measured: duration unknown
+                    if data["avgFreq_Hz"] > 0:
+                        stims[nStims - 1]["t_dur_s_calc"] = data["nFrames"] / data["avgFreq_Hz"]
 
             elif isStimStarted:
                 # Extra DATA lines emitted while a stimulus is running.

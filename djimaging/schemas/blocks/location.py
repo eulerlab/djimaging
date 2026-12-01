@@ -5,6 +5,8 @@ from djimaging.tables import location
 # Recording location
 @schema
 class OpticDisk(location.OpticDiskTemplate):
+    incl_region = False  # One entry per region (e.g. LR, RR) instead of per experiment?
+    region_table = Region
     userinfo_table = UserInfo
     experiment_table = Experiment
     raw_params_table = RawDataParams
@@ -19,4 +21,4 @@ class RelativeFieldLocation(location.RelativeFieldLocationTemplate):
 @schema
 class RetinalFieldLocation(location.RetinalFieldLocationTemplate):
     relativefieldlocation_table = RelativeFieldLocation
-    expinfo_table = Experiment.ExpInfo
+    retina_orientation_table = RetinaOrientation

@@ -129,12 +129,14 @@ class IplBordersTemplate(dj.Manual):
         if len((self & key).proj()) == 1:
             left0, right0, thick0 = (self & key).fetch1('left', 'right', 'thick')
 
-        w_bot = widgets.IntSlider(left0, min=1, max=ch0_avg.shape[0] - 1, step=1)
-        w_top = widgets.IntSlider(right0, min=1, max=ch0_avg.shape[0] - 1, step=1)
-        w_thick = widgets.IntSlider(thick0, min=1, max=ch0_avg.shape[0] - 1, step=1)
+        # Borders and thickness are positions along the depth axis (second axis of the stack average)
+        max_depth = ch0_avg.shape[1] - 1
+        w_left = widgets.IntSlider(left0, min=1, max=max_depth, step=1)
+        w_right = widgets.IntSlider(right0, min=1, max=max_depth, step=1)
+        w_thick = widgets.IntSlider(thick0, min=1, max=max_depth, step=1)
         w_save = widgets.Checkbox(False)
 
-        @widgets.interact(bot=w_bot, top=w_top, thick=w_thick, save=w_save)
+        @widgets.interact(left=w_left, right=w_right, thick=w_thick, save=w_save)
         def plot_fit(left=left0, right=right0, thick=thick0, save=False):
             nonlocal title
 
@@ -244,7 +246,7 @@ class RoiIplDepthTemplate(dj.Computed):
         roi_idxs, ipl_depths = (self & key).to_arrays('roi_id', 'ipl_depth')
 
         # get colormap for ipl depths
-        cmap = plt.cm.get_cmap('viridis')
+        cmap = plt.get_cmap('viridis')
 
         vmin = np.minimum(0., np.min(ipl_depths))
         vmax = np.maximum(1., np.max(ipl_depths))
@@ -306,8 +308,9 @@ def plot_field_and_fit(left: int, right: int, thick: int, ch0_avg: np.ndarray,
 
     fig.suptitle(prep_long_title(title=title))
 
-    m1, b1 = get_line([(0, left), (63, right)])
-    m2, b2 = get_line([(0, left + thick), (63, right + thick)])
+    x_last = ch0_avg.shape[0] - 1
+    m1, b1 = get_line([(0, left), (x_last, right)])
+    m2, b2 = get_line([(0, left + thick), (x_last, right + thick)])
 
     gcl_line = np.zeros((ch0_avg.shape[0], 2))
     inl_line = np.zeros((ch0_avg.shape[0], 2))
