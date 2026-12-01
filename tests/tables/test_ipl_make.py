@@ -278,7 +278,7 @@ class _BordersCls:
 @pytest.fixture
 def captured_interact(monkeypatch):
     """Replace ipywidgets.interact by a version that builds the real `interactive` widget and keeps it."""
-    import ipywidgets
+    ipywidgets = pytest.importorskip('ipywidgets')
     captured = {}
 
     def interact(**kwargs):
