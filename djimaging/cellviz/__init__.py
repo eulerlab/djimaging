@@ -14,8 +14,8 @@ In the pipeline, once ``RoiMask`` and ``Traces`` (and optionally ``PreprocessTra
 - ``export_mp4``: video export (needs ``imageio-ffmpeg`` or ffmpeg on the PATH), by default into
   ``<processed store>/cellviz/``.
 
-Install the optional dependencies with ``uv pip install -e ".[cellviz]"``. Tutorial:
-``djimaging/notebooks/tutorial_cellviz.ipynb``.
+Install the optional dependencies with ``uv pip install -e ".[cellviz]"``. Notebook: projects created by
+``make_project.py`` with the ``cellviz`` block (notebook part ``djimaging/notebooks/blocks/cellviz.py``).
 
 Names are imported lazily so that ``djimaging.cellviz.offline`` works without the optional widget packages.
 """

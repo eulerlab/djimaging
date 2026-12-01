@@ -21,6 +21,7 @@ import sys
 #   heading of the part. 'setup', 'rois' or 'traces': appended to the 01_setup, 02_roi_masks or 03_traces notebook
 #   (stimulator, motion and motion_refine are inserted at fixed places instead, see `build_notebooks`).
 # `extras`: extras of the djimaging package that the generated project depends on.
+# `schema`: False for blocks without tables (only a notebook part, e.g. cellviz); default True.
 BLOCKS = {
     'core': dict(
         description='UserInfo, Experiment, Region, Field, RetinaOrientation, Stimulus, Presentation, RoiMask, Roi, Traces, Snippets, Averages',
@@ -79,6 +80,12 @@ BLOCKS = {
     'rf_offset': dict(
         description='RF position relative to the ROI: RelativeRoiLocationWrtField, RfOffset, RfRoiOffset',
         requires=['location', 'rf_sta', 'stimulator']),
+    'cellviz': dict(
+        description='CellViz: read-only viewer of a field (movie, ROI mask, synced traces and trial means, MP4 '
+                    'export); adds no tables',
+        requires=['core'],
+        schema=False,  # Notebook only
+        extras=['cellviz']),  # Last block, so that its notebook is the last numbered notebook
 }
 
 SCHEMA_MODULE_PLACEHOLDER = '__SCHEMA_MODULE__'
@@ -528,6 +535,8 @@ def build_schema_text(djimaging_dir, blocks, channels=DEFAULT_CHANNELS):
     """Combine the schema blocks to one schema file. Imports between blocks are replaced by the block's code."""
     imports, codes, motion_code, refine_code, stimulator_code = [], [], None, None, None
     for name in blocks:
+        if not BLOCKS[name].get('schema', True):  # Notebook only
+            continue
         block_imports, code = split_imports(read_block(djimaging_dir, 'schemas', name))
         for line in block_imports:
             if 'djimaging.schemas.blocks' not in line and line not in imports:

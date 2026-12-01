@@ -36,8 +36,9 @@ def test_resolve_blocks_rejects_unknown():
 
 
 def test_all_blocks_have_files():
-    for name in make_project.BLOCKS:
-        assert (ROOT / 'djimaging' / 'schemas' / 'blocks' / f'{name}.py').is_file()
+    for name, info in make_project.BLOCKS.items():
+        has_schema = (ROOT / 'djimaging' / 'schemas' / 'blocks' / f'{name}.py').is_file()
+        assert has_schema == info.get('schema', True), name
         assert (ROOT / 'djimaging' / 'notebooks' / 'blocks' / f'{name}.py').is_file()
     assert (ROOT / 'djimaging' / 'notebooks' / 'blocks' / 'cleanup.py').is_file()
 
@@ -145,6 +146,19 @@ def test_notebook_only_uses_tables_of_schema():
                   if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id[:1].isupper()}
         called -= {'Path'}
         assert called <= table_names, f"Not in schema: {called - table_names}"
+
+
+def test_cellviz_block_is_notebook_only():
+    blocks = make_project.resolve_blocks(['cellviz'])
+    assert blocks == ['core', 'cellviz']
+    assert make_project.build_schema_text(ROOT, blocks) == make_project.build_schema_text(ROOT, ['core'])
+    assert make_project.djimaging_extras(blocks) == ['autorois', 'cellviz']
+
+    parts = make_project.notebook_parts(ROOT, make_project.resolve_blocks(['basic', 'highres', 'cellviz']))
+    name, title, text = parts[-1]  # Last numbered notebook
+    assert (name, title) == ('cellviz', 'CellViz: inspect recordings')
+    assert 'CellViz.from_schema(schema' in text
+    assert 'EXPORT_MP4 = False' in text  # Run all writes no video
 
 
 def test_generated_ipynb(tmp_path):
@@ -363,6 +377,8 @@ def undefined_names(text, provided=()):
             defined.add(node.name)
         elif isinstance(node, ast.arg):
             defined.add(node.arg)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            defined.add(node.name)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             defined.update((alias.asname or alias.name).split('.')[0] for alias in node.names)
     used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}

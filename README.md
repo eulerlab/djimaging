@@ -177,6 +177,7 @@ Instead of copying a fixed schema, <code>make_project.py</code> assembles the sc
 | `mouse_cam`  | MouseCamGeometry                                                                        | `stimulator` |
 | `mb_direction` | MovingBarVersion, MbDirectionMap, MbRetinalPrefDir                                   | `basic`, `stimulator` |
 | `rf_offset`  | RelativeRoiLocationWrtField, RfOffset, RfRoiOffset                                      | `location`, `rf_sta`, `stimulator` |
+| `cellviz`    | no tables: notebook with the CellViz viewer (see [CellViz](#cellviz-inspect-recordings)) | `core`   |
 
 The `classifier` block reads the moving bar features of the RGC classifier (time component and DS p-value) from
 `OsDsIndexes` (block `basic`), so both use the same moving bar analysis (Baden et al. 2016: SVD tuning curve,
@@ -365,10 +366,10 @@ Nothing is written to the database and no table is added.
 uv pip install -e ".[cellviz]"   # ipywidgets, imageio-ffmpeg (MP4 export), ipympl (clickable figure)
 ```
 
-Once <code>RoiMask</code> and <code>Traces</code> (and optionally <code>PreprocessTraces</code>, the QI tables and
-<code>HighRes</code>) are populated, connect to your database and import and activate your schema as in your populate
-notebook (<code>dj.config.load(...)</code>, <code>from djimaging.user.&lt;project&gt;.schemas.&lt;project&gt;_schema
-import *</code>, <code>activate_schema(...)</code>), then:
+In a project created by <code>make_project.py</code>, add the <code>cellviz</code> block (it adds no tables, only the
+last numbered notebook, and the <code>cellviz</code> extra to the project's dependencies). Once <code>RoiMask</code>
+and <code>Traces</code> (and optionally <code>PreprocessTraces</code>, the QI tables and <code>HighRes</code>) are
+populated, run that notebook. Elsewhere, connect and activate your schema as in your other notebooks, then:
 
 ```python
 from djimaging.cellviz import CellViz
@@ -381,9 +382,8 @@ cv
 Instead of <code>schema</code>, you can also pass your schema module or <code>globals()</code>. The field key may be
 partial as long as it matches exactly one field; <code>field_key=None</code> takes the first field.
 
-The tutorial <code>djimaging/notebooks/tutorial_cellviz.ipynb</code> (also copied into your project by
-<code>make_project.py</code>) walks through connecting, choosing a field, the overlays and the MP4 export; replace its
-placeholders (config file path, <code>YOUR_PROJECT</code>) first.
+The notebook of the <code>cellviz</code> block (<code>djimaging/notebooks/blocks/cellviz.py</code>) walks through
+choosing a field, the overlays and the MP4 export.
 
 CellViz also works without database, on the ScanM files and saved ROI masks of one experiment folder:
 <code>CellViz(LocalFieldSource(experiment_dir, field='GCL0', roi_mask_dir='AutoROIs'))</code> (both from
