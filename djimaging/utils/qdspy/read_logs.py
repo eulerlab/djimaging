@@ -26,8 +26,8 @@ def parse_stimulus_log(log_path: str, verbose: bool = True) -> Tuple[List[Dict],
         - stimMD5: MD5 hash of the stimulus
         - t_abs_s: Absolute time from log start (seconds)
         - t_since_last_s: Time since last stimulus ended (seconds)
-        - t_start: Start time
-        - t_end: End time
+        - t_start: Start date and time (datetime)
+        - t_end: End date and time (datetime)
         - t_dur_s: Duration in seconds
         - aborted: Whether stimulus was aborted
         - t_dur_s_calc: Calculated duration based on frames
@@ -102,7 +102,7 @@ def parse_stimulus_log(log_path: str, verbose: bool = True) -> Tuple[List[Dict],
                     "stimMD5": data.get("stimMD5", ""),
                     "t_abs_s": t_diff,
                     "t_since_last_s": t_diff_last,
-                    "t_start": dt.time(),
+                    "t_start": dt,
                 }
 
             elif stimState in ["ABORTED", "FINISHED"]:
@@ -122,7 +122,7 @@ def parse_stimulus_log(log_path: str, verbose: bool = True) -> Tuple[List[Dict],
                     t_diff = (dt - dt_start).total_seconds()
                     stimInfo.update({
                         "aborted": stimState == "ABORTED",
-                        "t_end": dt.time(),
+                        "t_end": dt,
                         "t_dur_s": t_diff,
                     })
                     stims.append(stimInfo)

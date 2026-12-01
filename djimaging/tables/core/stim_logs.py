@@ -116,8 +116,8 @@ class QdsPyLogTemplate(dj.Computed):
             t_abs_s          : float32           # absolute time (s)
             t_since_last_s   : float32           # time since previous stim (s)
 
-            t_start          : time
-            t_end            : time
+            t_start          : datetime          # start of the stimulus (QDSpy clock)
+            t_end            : datetime          # end of the stimulus (QDSpy clock)
             aborted          : bool
             t_dur_s          : float32
             t_dur_s_calc     : float32
@@ -239,8 +239,8 @@ class PresentationLogTemplate(dj.Computed):
         log_idx      : int8
         stim_idx     : int32
         match_method : varchar(32)
-        t_start      : time
-        t_end        : time
+        t_start      : datetime  # QDSpy clock
+        t_end        : datetime  # QDSpy clock
         aborted      : bool
         """
         return definition

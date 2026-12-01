@@ -1,5 +1,5 @@
 """Tests of the QDSpy log parser with small hand-written logs (format as written by QDSpy, see QDSpy-log-reader)."""
-from datetime import time
+from datetime import datetime
 
 import pytest
 
@@ -57,8 +57,8 @@ def test_parse_two_stimuli(tmp_path):
     assert chirp['stimMD5'] == 'md5chirp'
     assert chirp['t_abs_s'] == 10.
     assert chirp['t_since_last_s'] == 10.
-    assert chirp['t_start'] == time(10, 0, 10)
-    assert chirp['t_end'] == time(10, 0, 42)
+    assert chirp['t_start'] == datetime(2025, 5, 6, 10, 0, 10)
+    assert chirp['t_end'] == datetime(2025, 5, 6, 10, 0, 42)
     assert chirp['t_dur_s'] == 32.
     assert chirp['aborted'] is False
     assert chirp['t_dur_s_calc'] == pytest.approx(32.)
