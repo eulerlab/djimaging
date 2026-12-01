@@ -10,7 +10,9 @@ What is read from where:
   + ``raw_id``), ``pres_data_file``, ``triggertimes`` (as stored, incl. stimulator delay), scan geometry,
   ``Presentation.ScanInfo`` (zoom, angle).
 - ``RoiMask.RoiMaskPresentation``: the presentation's own mask (Igor format, already shifted if ``as_field_mask`` is
-  'shifted'); this is the mask ``Traces`` was computed with. ROI ID = ``-label``.
+  'shifted'); this is the mask ``Traces`` was computed with. ROI ID = ``-label``. In motion mode
+  (``RoiMask._presentation_masks = False``, no ``RoiMaskPresentation``) ``MotionRoiMask`` replaces it: its ``roi_mask``
+  is the label mask of the per-ROI weights (>= 0.5) in raw presentation coordinates, i.e. matches the uncorrected movie.
 - ``Traces`` (``trace``, ``trace_t0``, ``trace_dt``, ``trace_valid``, ``trigger_valid``), restricted to the
   presentation key and, with several functional channels, to ``ch_id``.
 - ``PreprocessTraces`` (``pp_trace``, ...) and the QI tables (``ChirpQI.qidx``/``min_qidx``,
@@ -47,7 +49,7 @@ from djimaging.cellviz.timing import sample_times
 SCHEMA_NAMES = dict(presentation='Presentation', roi_mask='RoiMask', traces='Traces', stimulus='Stimulus',
                     raw_params='RawDataParams', preprocess_traces='PreprocessTraces', highres='HighRes',
                     chirp_qi='ChirpQI', os_ds_indexes='OsDsIndexes', channel='Channel', userinfo='UserInfo',
-                    snippets='Snippets')
+                    snippets='Snippets', motion_roi_mask='MotionRoiMask')
 
 
 @dataclass
@@ -65,6 +67,22 @@ class CellVizTables:
     channel: Any = None
     userinfo: Any = None
     snippets: Any = None  # only its ``_pad_trace`` setting is read, for the trial average
+    motion_roi_mask: Any = None  # motion mode: replaces RoiMask.RoiMaskPresentation
+
+    @property
+    def motion_mode(self) -> bool:
+        """True if presentation masks are in ``MotionRoiMask`` (``RoiMask._presentation_masks = False``)."""
+        return getattr(self.roi_mask, 'RoiMaskPresentation', None) is None
+
+    @property
+    def presentation_masks(self):
+        """Table with one ROI mask per presentation: ``RoiMask.RoiMaskPresentation``, or ``MotionRoiMask``."""
+        if not self.motion_mode:
+            return self.roi_mask.RoiMaskPresentation
+        if self.motion_roi_mask is None:
+            raise ValueError("RoiMask has no RoiMaskPresentation (motion mode) and MotionRoiMask was not found; "
+                             "pass your schema module or CellVizTables(..., motion_roi_mask=MotionRoiMask)")
+        return self.motion_roi_mask
 
     @classmethod
     def from_namespace(cls, namespace: Mapping) -> "CellVizTables":
@@ -177,6 +195,7 @@ class DataJointFieldSource:
     tables : ``CellVizTables`` (e.g. ``CellVizTables.from_namespace(globals())``)
     field_key : key of the field (e.g. one of ``Field().keys()``)
     raw_id, preprocess_id : pin these keys if the schema has several parameter sets.
+    motion_params_id : motion mode only: pin it if ``MotionRoiMask`` has several parameter sets.
     movie_loader : ``(pres_data_file, channel, from_raw_data, precision) -> (stack [x, y, t], frame_times, frame_dt)``;
         default reads the file of the presentation. Replaceable for tests or when files are elsewhere.
     data_roots : folders that video exports must not be written into; default: the ``reference`` store (the
@@ -185,7 +204,8 @@ class DataJointFieldSource:
 
     def __init__(self, tables: CellVizTables, field_key: Mapping, raw_id: Optional[int] = None,
                  preprocess_id: Optional[int] = None, movie_loader: Optional[Callable] = None,
-                 data_roots: Optional[tuple] = None, label: Optional[str] = None):
+                 data_roots: Optional[tuple] = None, label: Optional[str] = None,
+                 motion_params_id: Optional[int] = None):
         self.tables = tables
         self.field_key = dict(field_key)
         self.preprocess_id = preprocess_id
@@ -206,6 +226,16 @@ class DataJointFieldSource:
         if len(raw_ids) > 1:
             raise ValueError(f"several raw_id {raw_ids} for this field; pass raw_id=... to choose one")
         self.raw_id = raw_ids[0] if raw_ids else raw_id
+        self.motion_params_id = None
+        if tables.motion_mode and tables.motion_roi_mask is not None:
+            # MotionRoiMask (and so Traces) has motion_params_id in its key: pin one, never mix parameter sets
+            restriction = dict(restriction, **({} if motion_params_id is None else
+                                               {'motion_params_id': motion_params_id}))
+            ids = sorted({int(i) for i in (tables.motion_roi_mask & restriction).to_arrays('motion_params_id')})
+            if motion_params_id is None and len(ids) > 1:
+                raise ValueError(f"several motion_params_id {ids} for this field; pass motion_params_id=... "
+                                 f"to choose one")
+            self.motion_params_id = motion_params_id if motion_params_id is not None else (ids[0] if ids else None)
         self._infos = {}
         for key in pres_keys:
             info = self._make_info(key)
@@ -220,8 +250,11 @@ class DataJointFieldSource:
             stim_family = (t.stimulus & dict(stim_name=stim_name)).fetch1('stim_family') or ''
         extra = [f"{k}={v}" for k, v in key.items() if k not in self.field_key and k not in ('stim_name', 'raw_id')]
         name = stim_name + (f"  [{', '.join(extra)}]" if extra else '')
-        has_mask = len(t.roi_mask.RoiMaskPresentation & key) > 0
-        notes = [] if has_mask else ["no RoiMask.RoiMaskPresentation entry: no ROIs or traces for this presentation"]
+        if self.motion_params_id is not None:  # restricts MotionRoiMask, Traces and downstream tables
+            key = dict(key, motion_params_id=self.motion_params_id)
+        has_mask = len(t.presentation_masks & key) > 0
+        mask_table = 'MotionRoiMask' if t.motion_mode else 'RoiMask.RoiMaskPresentation'
+        notes = [] if has_mask else [f"no {mask_table} entry: no ROIs or traces for this presentation"]
         return PresentationInfo(name=name, key=dict(key), stim_name=stim_name, stim_family=stim_family,
                                 channels=tuple(self._channels(key)), has_mask=has_mask, notes=tuple(notes))
 
@@ -297,10 +330,15 @@ class DataJointFieldSource:
         rois, mask_info, signals, roi_notes = None, {}, {}, {}
         quality, quality_unavailable = None, ''
         if info.has_mask:
-            roi_mask, as_field_mask, shift_dx, shift_dy = (t.roi_mask.RoiMaskPresentation & key).fetch1(
-                'roi_mask', 'as_field_mask', 'shift_dx', 'shift_dy')
+            if t.motion_mode:
+                roi_mask, shift_dx, shift_dy = (t.motion_roi_mask & key).fetch1('roi_mask', 'shift_dx', 'shift_dy')
+                mask_info = dict(mask='MotionRoiMask (weights >= 0.5, raw coordinates)',
+                                 shift_dx=int(shift_dx), shift_dy=int(shift_dy))
+            else:
+                roi_mask, as_field_mask, shift_dx, shift_dy = (t.roi_mask.RoiMaskPresentation & key).fetch1(
+                    'roi_mask', 'as_field_mask', 'shift_dx', 'shift_dy')
+                mask_info = dict(as_field_mask=as_field_mask, shift_dx=int(shift_dx), shift_dy=int(shift_dy))
             rois = RoiLabels.from_igor_xy(load_array(roi_mask))
-            mask_info = dict(as_field_mask=as_field_mask, shift_dx=int(shift_dx), shift_dy=int(shift_dy))
             ch = self._ch_restriction(channel)
             signals, roi_notes = self._signals(key, ch, rois, channel, frame_dt, notes)
             quality, quality_unavailable = self._quality(info, key, ch)
@@ -324,7 +362,11 @@ class DataJointFieldSource:
         for row in (t.traces & key & ch).to_dicts():
             roi_id = int(row['roi_id'])
             if roi_id not in roi_ids:
-                raise ValueError(f"Traces has ROI {roi_id} that is not in the presentation mask of {key}")
+                if not t.motion_mode:
+                    raise ValueError(f"Traces has ROI {roi_id} that is not in the presentation mask of {key}")
+                # Motion mode: traces use weights; a ROI with no pixel >= 0.5 is not in the label mask
+                notes.append(f"ROI {roi_id}: has a trace but no pixel with MotionRoiMask weight >= 0.5 (not shown)")
+                continue
             values = np.asarray(load_array(row['trace']), dtype=float)
             raw[roi_id] = Trace(sample_times(row['trace_t0'], row['trace_dt'], values.size), values)
             if not np.isclose(row['trace_dt'], frame_dt, rtol=1e-4):

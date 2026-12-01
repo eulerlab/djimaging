@@ -77,9 +77,11 @@ class CellViz:
     """
 
     @classmethod
-    def from_schema(cls, schema, field_key=None, raw_id=None, preprocess_id=None, **kwargs) -> "CellViz":
+    def from_schema(cls, schema, field_key=None, raw_id=None, preprocess_id=None, motion_params_id=None,
+                    **kwargs) -> "CellViz":
         """CellViz for one field of a populated, activated schema (read-only); see ``open_cellviz``."""
-        return open_cellviz(schema, field_key=field_key, raw_id=raw_id, preprocess_id=preprocess_id, **kwargs)
+        return open_cellviz(schema, field_key=field_key, raw_id=raw_id, preprocess_id=preprocess_id,
+                            motion_params_id=motion_params_id, **kwargs)
 
     @staticmethod
     def list_fields(schema):
@@ -790,7 +792,8 @@ def _safe(text: str) -> str:
     return ''.join(c if c.isalnum() or c in '-_' else '_' for c in str(text)).strip('_')
 
 
-def open_cellviz(schema, field_key=None, raw_id=None, preprocess_id=None, **kwargs) -> CellViz:
+def open_cellviz(schema, field_key=None, raw_id=None, preprocess_id=None, motion_params_id=None,
+                 **kwargs) -> CellViz:
     """CellViz for one field of a populated, activated schema (read-only); display the result in a notebook cell.
 
     Parameters
@@ -802,6 +805,7 @@ def open_cellviz(schema, field_key=None, raw_id=None, preprocess_id=None, **kwar
         matches one field with traces (``CellViz.list_fields(schema)``), or a longer key, e.g. of a presentation.
         ``None``: the first field with traces.
     raw_id, preprocess_id : pin these if the schema has several parameter sets.
+    motion_params_id : motion mode only (``motion`` block): pin it if ``MotionRoiMask`` has several parameter sets.
     kwargs : passed to ``CellViz`` (``presentation``, ``channel``, ``overlay``, ``export_dir``, ``width``, ...).
     """
     from djimaging.cellviz.dj_adapter import CellVizTables, DataJointFieldSource, resolve_field_key
@@ -811,6 +815,7 @@ def open_cellviz(schema, field_key=None, raw_id=None, preprocess_id=None, **kwar
     if raw_id is not None:
         field_key = dict(field_key or {}, raw_id=raw_id)
     field_key, notes = resolve_field_key(tables, field_key)
-    source = DataJointFieldSource(tables, field_key, raw_id=raw_id, preprocess_id=preprocess_id)
+    source = DataJointFieldSource(tables, field_key, raw_id=raw_id, preprocess_id=preprocess_id,
+                                  motion_params_id=motion_params_id)
     source.notes = notes + source.notes
     return CellViz(source, **kwargs)

@@ -171,3 +171,40 @@ def test_from_namespace_picks_schema_names():
     ns = dict(Presentation=tables.presentation, RoiMask=tables.roi_mask, Traces=tables.traces, ChirpQI=tables.chirp_qi)
     t = CellVizTables.from_namespace(ns)
     assert t.presentation is tables.presentation and t.chirp_qi is tables.chirp_qi and t.os_ds_indexes is None
+
+
+def _motion_mode(tables, motion_params_ids=(1,)):
+    """Motion mode (``motion`` block): RoiMask without RoiMaskPresentation, presentation masks in MotionRoiMask."""
+    pres_masks = tables.roi_mask.RoiMaskPresentation
+    rows = [dict({k: r[k] for k in pres_masks.primary_key}, motion_params_id=mid, roi_mask=r['roi_mask'],
+                 shift_dx=r['shift_dx'], shift_dy=r['shift_dy']) for r in pres_masks._rows for mid in motion_params_ids]
+    tables.roi_mask.RoiMaskPresentation = None
+    tables.motion_roi_mask = FakeTable(rows, pres_masks.primary_key + ['motion_params_id'])
+    return tables
+
+
+def test_motion_mode_reads_masks_from_motion_roi_mask():
+    tables, loader = build_tables(n_channels=1, preprocess_ids=(1,))
+    tables = _motion_mode(tables)
+    src = DataJointFieldSource(tables, FIELD, movie_loader=loader)
+    assert [i.has_mask for i in src.list_presentations()] == [True, True]
+    pres = src.load_presentation('chirp  [cond1=drug]', 'wDataCh0')
+    assert pres.mask_info['shift_dx'] == 1 and 'MotionRoiMask' in pres.mask_info['mask']
+    np.testing.assert_array_equal(pres.rois.labels, roi_labels_xy(1).T)
+    assert set(pres.signals['raw'].traces) == set(ROI_IDS)
+
+
+def test_motion_mode_ambiguous_motion_params_id_is_not_mixed():
+    tables, loader = build_tables(n_channels=1, preprocess_ids=(1,))
+    tables = _motion_mode(tables, motion_params_ids=(1, 2))
+    with pytest.raises(ValueError, match='several motion_params_id'):
+        DataJointFieldSource(tables, FIELD, movie_loader=loader)
+    src = DataJointFieldSource(tables, FIELD, movie_loader=loader, motion_params_id=2)
+    assert src.load_presentation('chirp  [cond1=control]', 'wDataCh0').rois is not None
+
+
+def test_motion_mode_without_motion_roi_mask_table_explains():
+    tables, loader = build_tables(n_channels=1, preprocess_ids=(1,))
+    tables.roi_mask.RoiMaskPresentation = None
+    with pytest.raises(ValueError, match='MotionRoiMask was not found'):
+        DataJointFieldSource(tables, FIELD, movie_loader=loader)
