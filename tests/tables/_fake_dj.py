@@ -77,8 +77,19 @@ class InsertRecorder:
 
 
 def make_fake(template_cls, method_names, **attrs):
-    """Instance of a plain class that borrows `method_names` from `template_cls` and records inserts."""
-    namespace = {name: getattr(template_cls, name) for name in method_names}
+    """Instance of a plain class that borrows `method_names` from `template_cls` and records inserts.
+
+    Methods are taken from the class dicts along the MRO, not via ``getattr``: DataJoint's table metaclass answers
+    ``getattr(cls, name)`` for some names (e.g. ``populate``, ``key_source``) with an attribute of a new ``cls()``
+    instance, which would bind the method to that real table instead of to the fake.
+    """
+    def _raw(name):
+        for klass in template_cls.__mro__:
+            if name in vars(klass):
+                return vars(klass)[name]
+        raise AttributeError(f"{template_cls.__name__} has no attribute {name!r}")
+
+    namespace = {name: _raw(name) for name in method_names}
     fake_cls = type(f"Fake{template_cls.__name__}", (InsertRecorder,), namespace)
     fake = fake_cls()
     for k, v in attrs.items():
