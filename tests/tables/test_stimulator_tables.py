@@ -42,7 +42,9 @@ KNOWN_CASES = [
     # Undocumented era (stimulator assignment medium)
     ('3', 'medium', 'a574d90497d97ff9b93381f6b2eb207d', 'RGC_MovingBar', 'right', 0, 'medium', 0.),
     # Unknown md5, convention from file name
-    ('1', 'high', '31ca3c0d0ce464357ee7a7f5b57849c5', 'RGC_MovingBar_2', 'right', 0, 'medium', 0.),
+    ('1', 'high', '702ac361d58c6e2a36d366a7f5afcbe9', 'RGC_MovingBar_2', 'right', 0, 'medium', 0.),
+    # Same script as a574d904 except for the background colour
+    ('1', 'high', 'bc083a0411701c4141e7b55f6a9c898b', 'RGC_MovingBar', 'right', 0, 'high', 0.),
     # Unknown md5 and file name
     ('1', 'high', 'ffffffffffffffffffffffffffffffff', 'bar', 'right', 0, 'low', np.nan),
     # No log

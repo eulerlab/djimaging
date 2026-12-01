@@ -168,8 +168,13 @@ def test_assign_stimulator_ambiguous_and_periods():
 @pytest.mark.parametrize('md5,name,expected', [
     ('a574d90497d97ff9b93381f6b2eb207d', 'RGC_MovingBar', ('rgc_movingbar', 'high')),
     ('00bdaae87a8a50500c2063a68bfb3c1e', 'DS', ('ds', 'high')),
-    ('31ca3c0d0ce464357ee7a7f5b57849c5', 'RGC_MovingBar_2', ('rgc_movingbar', 'medium')),
-    ('bc083a0411701c4141e7b55f6a9c898b', 'RGC_MovingBar', ('rgc_movingbar', 'medium')),
+    # Same script as a574d904 except for the background colour (identified on the setup PCs)
+    ('31ca3c0d0ce464357ee7a7f5b57849c5', 'RGC_MovingBar', ('rgc_movingbar', 'high')),
+    ('bc083a0411701c4141e7b55f6a9c898b', 'RGC_MovingBar', ('rgc_movingbar', 'high')),
+    ('12639d80b25ba813db5d5fbf01b6bc13', 'RGC_MovingBar', ('rgc_movingbar', 'high')),
+    ('3913b988eb2bcc55e363d1d9d3dcbea9', 'RGC_MovingBar_2', ('rgc_movingbar', 'high')),
+    # Unknown md5: convention from the file name
+    ('702ac361d58c6e2a36d366a7f5afcbe9', 'RGC_MovingBar_2', ('rgc_movingbar', 'medium')),
     ('ffffffffffffffffffffffffffffffff', 'DS', ('ds', 'medium')),
     ('ffffffffffffffffffffffffffffffff', 'bar_test', (None, 'low')),
     (None, None, (None, 'low')),
@@ -256,3 +261,37 @@ def test_default_imaging_setups_reproduce_setup_utils(setupid):
         pytest.approx(setup_utils.get_pixel_size_xy_um(setupid, 64, 0.87))
     assert (conf == 'high') == (setupid != '2')
     assert (reason == '') == (conf == 'high')
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Reports
+# ----------------------------------------------------------------------------------------------------------------------
+def test_reason_category():
+    reason = ("2019-12-09 is outside the documented period (2022-01-01 to 2026-05-31) of stimulator "
+              "`setup1_2019-12-12`; assumed unchanged; Unknown MB version bc08")
+    assert st.reason_category(reason) == (
+        "outside the documented period (2022-01-01 to 2026-05-31) of stimulator `setup1_2019-12-12`; "
+        "assumed unchanged; Unknown MB version bc08")
+    assert st.reason_category("Several stimulators for setup `1` on 2020-01-01: ['a', 'b']") == \
+           "Several stimulators for setup `1`: ['a', 'b']"
+    assert st.reason_category(None) == ''
+
+
+def test_summarize_reasons():
+    import datetime
+    import pandas as pd
+    outside = "{} is outside the documented period (2022-01-01 to 2026-05-31) of stimulator `s1`; assumed unchanged"
+    df = pd.DataFrame(dict(
+        stimulator_id=['s1', 's1', 's1', 's1'],
+        confidence=['medium', 'medium', 'medium', 'high'],
+        date=[datetime.date(2020, 2, 11), datetime.date(2020, 2, 12), datetime.date(2020, 2, 12),
+              datetime.date(2023, 1, 1)],
+        reason=[outside.format('2020-02-11'), outside.format('2020-02-12'), outside.format('2020-02-12'), '']))
+    summary = st.summarize_reasons(df, ['stimulator_id', 'confidence'], 'n_experiments')
+    assert len(summary) == 2
+    row = summary[summary.confidence == 'medium'].iloc[0]
+    assert row['n_experiments'] == 3
+    assert (row['first_date'], row['last_date']) == (datetime.date(2020, 2, 11), datetime.date(2020, 2, 12))
+    assert row['reason'].startswith('outside the documented period')
+    detailed = st.summarize_reasons(df, ['stimulator_id', 'confidence'], 'n_experiments', detailed=True)
+    assert len(detailed) == 3 and sorted(detailed['n_experiments']) == [1, 1, 2]

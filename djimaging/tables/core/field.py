@@ -9,11 +9,15 @@ import numpy as np
 import pandas as pd
 
 from djimaging.utils.dj_storage import load_array, relative_store_path
-from djimaging.utils.filesystem_utils import get_file_info_df
+from djimaging.utils.filesystem_utils import get_file_info_df, lower_case_cond_columns
 from djimaging.utils.dj_utils import get_primary_key
 from djimaging.utils.plot_utils import plot_field
 from djimaging.utils.scanm.recording import ScanMRecording
 from djimaging.tables.core.setup_params import RecordingSetupMixin
+
+
+class NoReadableFileError(OSError):
+    """None of the files of a field can be loaded (e.g. corrupt files). The field is skipped."""
 
 
 class FieldTemplate(RecordingSetupMixin, dj.Computed):
@@ -23,6 +27,10 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
     incl_cond1 = False  # Include condition 1 as primary key?
     incl_cond2 = False  # Include condition 2 as primary key?
     incl_cond3 = False  # Include condition 3 as primary key?
+    # Lower-case the conditions of the file names (cond1-3), so that e.g. 'C1' and 'c1' are one condition. Used by
+    # Field, Presentation, RoiMask, HighRes (via `load_exp_file_info_df`) and ExpHistoryField. Changing it for a
+    # populated schema changes primary keys: repopulate Presentation (and Field if it includes conditions).
+    lower_case_conds = False
 
     @property
     def definition(self):
@@ -173,6 +181,9 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
         if with_field_only and len(file_info_df) > 0:
             file_info_df = file_info_df[file_info_df['field'].notnull()]
 
+        if self.lower_case_conds and len(file_info_df) > 0:
+            file_info_df = lower_case_cond_columns(file_info_df)
+
         if len(file_info_df) > 0:
             if filter_kind is not None:
                 if isinstance(filter_kind, str):
@@ -312,6 +323,8 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
             try:
                 self._add_entry(field_key=field_key, filepaths=field_df['filepath'].values,
                                 allow_user_input=allow_user_input, verboselvl=verboselvl)
+            except NoReadableFileError as e:  # Skip only this field, add the other fields of the experiment
+                warnings.warn(f"Skipping field {field_key}: {e}")
             except Exception as e:
                 if suppress_errors:
                     print("Suppressed Error:", e, '\n\tfor key:\n', field_key, '\n\t', field_df['filepath'])
@@ -385,26 +398,26 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
 
         Raises
         ------
+        NoReadableFileError
+            If no file can be loaded.
         OSError
-            If all files fail to load.
+            If the user declines to try the next file (`allow_user_input`).
         """
+        errors = []
         for i, filepath in enumerate(filepaths):
             try:
-                rec = ScanMRecording(filepath=filepath, setup_id=setupid, date=date, **setup_kwargs)
-                break
+                return ScanMRecording(filepath=filepath, setup_id=setupid, date=date, **setup_kwargs)
             except Exception as e:
                 error_msg = f"Failed to load file with error {e}:\n{filepath}"
-                if filepath == filepaths[-1]:
-                    raise OSError(error_msg)
-                elif allow_user_input:
-                    if input(f"{error_msg}\nTry again for {filepaths[i + 1]}? (y/n)') != 'y'") == 'y':
-                        continue
+                errors.append(error_msg)
+                if i == len(filepaths) - 1:
+                    break
+                if allow_user_input:
+                    if input(f"{error_msg}\nTry {filepaths[i + 1]} instead? (y/n)") != 'y':
+                        raise OSError(error_msg)
                 else:
-                    raise OSError(error_msg)
-        else:
-            raise OSError(f"Failed to load any of the files:\n{filepaths}")
-
-        return rec
+                    warnings.warn(f"{error_msg}\nTrying {filepaths[i + 1]} instead.")
+        raise NoReadableFileError("None of the files can be loaded:\n" + "\n".join(errors))
 
     def complete_keys(self, base_key: dict, rec: ScanMRecording) -> tuple[dict, list]:
         """Build the field entry dict and stack-average entry dicts from a recording.

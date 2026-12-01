@@ -25,6 +25,7 @@ a reason string.
 from __future__ import annotations
 
 import datetime
+import re
 from collections.abc import Iterable, Mapping
 
 import numpy as np
@@ -128,6 +129,20 @@ DEFAULT_MB_VERSIONS = (
          confidence='high', notes='Setup-1/Dominic/RGC_MovingBar.py and many others; documented directions'),
     dict(stim_md5='00bdaae87a8a50500c2063a68bfb3c1e', stim_file_name='DS', dir_convention='ds',
          confidence='high', notes='Setup-1/Katrin/RGCs/DS.py and Setup-3/Katrin/RGCs/DS.py; documented directions'),
+    # The md5 is that of the compiled .pickle. These versions were identified on the setup PCs' stimulus folders
+    # (Resources/__Setup_1|3/stimuli): the .py next to the pickle differs from a574d904 (Dominic) only in the
+    # background colour (`SetBkgColor(p["bkgColor"])`), DirList and direction code are identical.
+    dict(stim_md5='bc083a0411701c4141e7b55f6a9c898b', stim_file_name='RGC_MovingBar', dir_convention='rgc_movingbar',
+         confidence='high', notes='Chenchen, Tom, Klaudia/RGCs, Florian (Setup-1 and 3); as a574d904 but background '
+                                  'colour from parameters'),
+    dict(stim_md5='31ca3c0d0ce464357ee7a7f5b57849c5', stim_file_name='RGC_MovingBar', dir_convention='rgc_movingbar',
+         confidence='high', notes='Alina, Flo, Katrin/Marmosets (Setup-1 and 3); as a574d904 but background colour '
+                                  'from parameters'),
+    dict(stim_md5='12639d80b25ba813db5d5fbf01b6bc13', stim_file_name='RGC_MovingBar', dir_convention='rgc_movingbar',
+         confidence='high', notes='Setup-3 Dominic, Oesterle/alpha; as a574d904 but background colour from parameters'),
+    dict(stim_md5='3913b988eb2bcc55e363d1d9d3dcbea9', stim_file_name='RGC_MovingBar_2',
+         dir_convention='rgc_movingbar', confidence='high',
+         notes='Setup-1 RGC_MovingBar_2 (2019-11-29); as a574d904 but coloured background (10,20,30,30,20,10)'),
 )
 
 # Array convention of QDSpy export frames and of images shown with matplotlib imshow (row 0 at the top)
@@ -151,6 +166,35 @@ def combine_confidence(*levels: str) -> str:
             raise ValueError(f"Unknown confidence `{level}`, expected one of {CONFIDENCE_LEVELS}")
         worst = max(worst, CONFIDENCE_LEVELS.index(level))
     return CONFIDENCE_LEVELS[worst]
+
+
+_DATED_REASONS = (
+    (re.compile(r'\b\d{4}-\d{2}-\d{2} is outside the documented period'), 'outside the documented period'),
+    (re.compile(r'( for setup `[^`]*`) on \d{4}-\d{2}-\d{2}'), r'\1'),
+)
+
+
+def reason_category(reason: str | None) -> str:
+    """`reason` without the recording date, so that reasons of different dates can be counted together."""
+    reason = reason or ''
+    for pattern, repl in _DATED_REASONS:
+        reason = pattern.sub(repl, reason)
+    return reason
+
+
+def summarize_reasons(df, group_cols: list, count_name: str, date_col: str = 'date', detailed: bool = False):
+    """Count the rows of `df` per `group_cols` and reason.
+
+    By default the reason is grouped without the recording date (`reason_category`) and the first and last date are
+    given; with `detailed`, the full reason (one row per date for dated reasons) is used.
+    """
+    df = df.copy()
+    if detailed or date_col not in df:
+        return df.groupby(group_cols + ['reason'], dropna=False).size().rename(count_name).reset_index()
+    df['reason'] = [reason_category(r) for r in df['reason']]
+    return (df.groupby(group_cols + ['reason'], dropna=False)
+            .agg(**{count_name: (date_col, 'size'), 'first_date': (date_col, 'min'), 'last_date': (date_col, 'max')})
+            .reset_index())
 
 
 def join_reasons(*reasons: str | None) -> str:

@@ -39,7 +39,7 @@ import numpy as np
 
 from djimaging.utils.stimulator import (
     DEFAULT_MB_VERSIONS, combine_confidence, join_reasons, infer_mb_convention, map_mb_directions, retina_status,
-    map_pref_dir, cardinal, angle_rel_optic_disc)
+    map_pref_dir, cardinal, angle_rel_optic_disc, summarize_reasons)
 
 
 def fetch_stim_log(presentation_log_table, stim_log_table, key: dict) -> tuple[dict | None, str]:
@@ -159,14 +159,14 @@ class MbDirectionMapTemplate(dj.Computed):
             eye=eye, prepwmorient=orientation_deg)
         self.insert1(dict(**key, **row))
 
-    def report(self):
-        """Number of presentations per confidence, convention and reason."""
+    def report(self, detailed: bool = False):
+        """Number of presentations per confidence, convention and reason (without the date unless `detailed`)."""
         df = self.proj('confidence', 'reason', 'dir_convention', 'stim_md5').to_pandas().reset_index()
         if len(df) == 0:
             return df
         df = df.fillna({'dir_convention': 'unknown', 'stim_md5': 'none'})
-        return df.groupby(['confidence', 'dir_convention', 'stim_md5', 'reason']).size().rename(
-            'n_presentations').reset_index()
+        return summarize_reasons(df, ['confidence', 'dir_convention', 'stim_md5'], 'n_presentations',
+                                 detailed=detailed)
 
     def plot1(self, key=None):
         """Polar plot of the trial directions on the retina (nasal right, dorsal up)."""
