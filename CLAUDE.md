@@ -10,11 +10,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 uv pip install -e .                  # install editable; extras: ".[autorois]", ".[rf]", ".[dev]"
-pytest -v tests --ignore=tests/integration       # unit tests (what the python-app CI runs; also runs flake8)
-pytest tests/utils/test_x.py::test_name          # single test
+uv run pytest -v tests --ignore=tests/integration       # unit tests (what the python-app CI runs; also runs flake8)
+uv run pytest tests/utils/test_x.py::test_name          # single test
 DJIMAGING_TEST_DATA=X:/Data/DataJointTestData uv run pytest tests --ignore=tests/integration
                                                  # real test data (default <repo>/test_data); tests skip if missing
-DJ_TEST_MYSQL=1 pytest -q tests/integration      # MySQL integration tests; needs a MySQL server
+DJ_TEST_MYSQL=1 uv run pytest -q tests/integration      # MySQL integration tests; needs a MySQL server
                                                  # (DJ_TEST_CONFIG=<dj config file>, else env DJ_HOST/DJ_PORT/DJ_USER/DJ_PASS,
                                                  # defaults 127.0.0.1:3306 root/datajoint; DJ_TEST_SCHEMA=<prefix> names the
                                                  # schemas <prefix>_tutorial/_motion/_motion_refine/_stimulator/_history, the run aborts
