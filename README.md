@@ -1,5 +1,5 @@
 [![Unit tests](https://github.com/eulerlab/djimaging/actions/workflows/python-app.yml/badge.svg?branch=main)](https://github.com/eulerlab/djimaging/actions/workflows/python-app.yml)
-[![Coverage](https://raw.githubusercontent.com/eulerlab/djimaging/python-coverage-comment-action-data/badge.svg)](https://github.com/eulerlab/djimaging/tree/python-coverage-comment-action-data)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/eulerlab/djimaging/python-coverage-comment-action-data/endpoint.json)](https://github.com/eulerlab/djimaging/tree/python-coverage-comment-action-data)
 [![MySQL integration](https://github.com/eulerlab/djimaging/actions/workflows/mysql-integration.yml/badge.svg?branch=main)](https://github.com/eulerlab/djimaging/actions/workflows/mysql-integration.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)](pyproject.toml)
 [![DataJoint](https://img.shields.io/badge/DataJoint-2.3-orange)](https://docs.datajoint.com/)
