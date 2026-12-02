@@ -361,9 +361,12 @@ class PresentationLogTemplate(dj.Computed):
             matched = matches[0]
 
         hist = _exp_history_info(self, key, exp_key) if matched is None else None
-        if matched is None and hist is None and not allow_missing_exp_history                 and getattr(self, 'exp_history_stim_log_table', None) is not None:
+        hist_table = getattr(self, 'exp_history_stim_log_table', None)
+        if matched is None and hist is None and not allow_missing_exp_history and hist_table is not None:
+            # Bound as class or instance; a class's __class__ would be DataJoint's metaclass (TableMeta).
+            hist_table_name = (hist_table if isinstance(hist_table, type) else type(hist_table)).__name__
             raise ValueError(
-                f"{self.exp_history_stim_log_table.__class__.__name__} is not populated for {exp_key} but is needed "
+                f"{hist_table_name} is not populated for {exp_key} but is needed "
                 f"to select among {len(matches)} matching log entries of {key}. Populate it first, or pass "
                 f"make_kwargs=dict(allow_missing_exp_history=True) to fall back to time/ordinal matching.")
         if verbose >= 2 and hist is not None:
