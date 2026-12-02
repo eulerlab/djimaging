@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import warnings
 from abc import abstractmethod
@@ -43,6 +45,9 @@ class RoiMaskTemplate(dj.Manual):
     # presentation of the field mask is the motion reference.
     _select_field_mask: bool | None = None
     _field_mask_max_offset: int = 2  # maximum alignment offset [px] of the field mask
+    # Stacks for ROI detection start at the first trigger (use_stim_onset). If fewer frames than this are left, the
+    # whole recording is used instead (broken trigger times), see `_load_field_stacks`.
+    _min_frames_after_onset: int = 16
     # Motion mode: a field mask file (`<stem>_FieldROIs.npy` in roi_mask_dir, see `to_field_roi_mask_file`) holds the
     # one mask of a field and names the presentation it belongs to. It is preferred over presentation mask files and
     # Igor masks, which are then only (copied) input for choosing and aligning the field mask.
@@ -477,6 +482,15 @@ class RoiMaskTemplate(dj.Manual):
 
             stim_onset_idxs = [int(np.floor(tt[0] * fs)) if len(tt) > 0 else 0
                                for tt, fs in zip(triggertimes, scan_frequencies)]
+            # A first trigger at or after the end of the recording (broken trigger times) would leave (almost) no
+            # frames: use the whole recording then.
+            n_frames = [stack.shape[-1] for stack in stacks[ch_names[0]]]
+            for i, (onset_idx, n) in enumerate(zip(stim_onset_idxs, n_frames)):
+                if n - onset_idx < self._min_frames_after_onset:
+                    warnings.warn(f'{pres_names[i]} of {field_key}: the first trigger (frame {onset_idx}) leaves only '
+                                  f'{max(n - onset_idx, 0)} of {n} frames; the whole recording is used. '
+                                  f'Check the trigger times of this presentation.')
+                    stim_onset_idxs[i] = 0
             stacks = {ch_name: [stack[:, :, stim_onset_idx:] for stack, stim_onset_idx in zip(ch_stacks, stim_onset_idxs)]
                       for ch_name, ch_stacks in stacks.items()}
 
@@ -854,6 +868,8 @@ class RoiMaskTemplate(dj.Manual):
             shrink_kws: dict | None = None,
             n_artifact: int | None = None,
             overwrite_files: bool = False,
+            save_unchanged: bool = False,
+            recompute_stale: bool = False,
             deploy: bool = False,
             roi_table: dj.Table | None = None,
             suppress_errors: bool = False,
@@ -866,7 +882,9 @@ class RoiMaskTemplate(dj.Manual):
         without activity that were not marked, 'dead cells') are added. Added ROIs never overlap or touch existing
         ones. If the mask changed, the corrected mask is saved to one file per presentation in ``roi_mask_dir``,
         shifted like the stored presentation masks, exactly as 'Save all to file' in the ROI canvas does.
-        Unchanged masks are not saved.
+        Unchanged masks are only saved with ``save_unchanged``. Next to every saved file a provenance file
+        (``<file>.json``) records the base mask (the database mask the correction started from), the parameters and a
+        hash of the saved mask, see ``recompute_stale``.
 
         By default only files are written and the database is not touched. Use ``plot_roi_mask_correction`` to
         review a correction, and ``deploy_roi_mask`` (or ``deploy=True``) to replace the database entry.
@@ -901,8 +919,15 @@ class RoiMaskTemplate(dj.Manual):
             n_artifact: Number of rows at the top of the field that are treated as light artifact, for all fields.
                 If None, the value of the setup is used (``npixartifact`` of the presentation). Use this if the
                 artifact is larger than expected; ``plot_light_artifact`` helps to choose the value.
-            overwrite_files: If False, fields for which the corrected files exist are skipped. If True, they are
-                overwritten.
+            overwrite_files: If False, fields for which the corrected files exist are skipped (but see
+                ``recompute_stale``). If True, they are overwritten.
+            save_unchanged: If True, masks that the correction did not change are saved too, so that ``roi_mask_dir``
+                holds the final mask of every field that did not fail.
+            recompute_stale: Only with ``overwrite_files=False``: existing corrected files are only kept if they are
+                up to date, i.e. their provenance file matches the current base mask and parameters, or if they were
+                changed after the correction (e.g. edited in the ROI canvas; these are reported as skipped). Stale
+                files, including files without provenance file, are recomputed and replaced, also by an unchanged
+                mask. If False, existing files are always kept.
             deploy: If True, replace the database entry of every corrected field with the corrected masks right
                 away (``deploy_roi_mask``). **This deletes everything downstream of the ROI mask of that field**
                 and only repopulates ``roi_table``. Requires ``roi_table``.
@@ -912,8 +937,8 @@ class RoiMaskTemplate(dj.Manual):
 
         Returns:
             A dict with the lists ``corrected`` (a dict per field with the field key and the number of ROIs
-            ``n_before``, ``n_after``, ``n_added`` and ``n_shrunk``), ``unchanged``, ``skipped`` (dicts with field key
-            and reason),
+            ``n_before``, ``n_after``, ``n_added`` and ``n_shrunk``), ``unchanged`` (field keys; saved with
+            ``save_unchanged`` or if they replaced a stale file), ``skipped`` (dicts with field key and reason),
             ``deployed`` (field keys) and ``errors`` (tuples of field key and exception).
         """
         if connectivity not in (1, 2):
@@ -929,10 +954,21 @@ class RoiMaskTemplate(dj.Manual):
                 print('No ROI masks found.')
             return result
 
+        if recompute_stale and overwrite_files:
+            raise ValueError('recompute_stale only applies to overwrite_files=False.')
+
         autorois_model, loaded_here = None, False
         if add_missing:
             model, autorois_model, loaded_here = _get_autorois_model(model, kind, autorois_models)
         del autorois_models
+
+        # Everything that changes the result; a corrected file made with other values is stale (recompute_stale)
+        provenance_params = dict(
+            model=model if add_missing else None, kind=kind if add_missing else None, roi_channel=roi_channel,
+            use_stim_onset=use_stim_onset, clean=clean, min_size=min_size, connectivity=connectivity,
+            vessel_threshold=vessel_threshold, max_vessel_overlap=max_vessel_overlap,
+            vessel_filter_existing=vessel_filter_existing, iou_threshold=iou_threshold, shrink=shrink,
+            shrink_kws=shrink_kws, n_artifact=n_artifact)
 
         try:
             for i, field_key in enumerate(field_keys, start=1):
@@ -945,7 +981,9 @@ class RoiMaskTemplate(dj.Manual):
                         min_size=min_size, connectivity=connectivity, iou_threshold=iou_threshold,
                         overwrite_files=overwrite_files, vessel_threshold=vessel_threshold,
                         max_vessel_overlap=max_vessel_overlap, vessel_filter_existing=vessel_filter_existing,
-                        shrink=shrink, shrink_kws=shrink_kws, n_artifact_override=n_artifact)
+                        shrink=shrink, shrink_kws=shrink_kws, n_artifact_override=n_artifact,
+                        save_unchanged=save_unchanged, recompute_stale=recompute_stale,
+                        provenance_params=provenance_params)
                     status = info.pop('status')
                     result[status].append(info if status in ('corrected', 'skipped') else info['field_key'])
                     if verbose:
@@ -988,7 +1026,8 @@ class RoiMaskTemplate(dj.Manual):
             self, field_key: dict, autorois_model, roi_channel, roi_mask_dir, old_prefix, new_prefix,
             use_stim_onset, clean, min_size, connectivity, iou_threshold, overwrite_files,
             vessel_threshold=None, max_vessel_overlap=0.2, vessel_filter_existing=False, shrink=False,
-            shrink_kws=None, n_artifact_override=None,
+            shrink_kws=None, n_artifact_override=None, save_unchanged=False, recompute_stale=False,
+            provenance_params=None,
     ) -> dict:
         """Correct the mask of one field and save it. Returns a dict with ``status`` and information."""
         field_key = (self.field_table & field_key).proj().fetch1()
@@ -998,12 +1037,32 @@ class RoiMaskTemplate(dj.Manual):
 
         main_row = (self & field_key).fetch1()
 
-        # Cheap early skip, before loading any stacks: if all corrected files exist there is nothing to do.
+        # A mask loaded from roi_mask_dir is already a (deployed) correction: correcting it again would correct the
+        # correction. Changes of such files are deployed with `list_roi_masks_to_deploy` / `deploy_roi_masks`.
+        corrected_files = self._expected_corrected_files(field_key, main_row, roi_mask_dir, old_prefix, new_prefix)
+        if len(corrected_files) > 0 and self._db_mask_files(field_key) == {
+                os.path.normpath(str(f)) for f in corrected_files}:
+            return dict(status='skipped', field_key=field_key, reason=f'mask was loaded from {roi_mask_dir}')
+
+        pres_keys_db = (self.presentation_table & field_key).proj().to_dicts()
+        provenance = _correction_provenance(
+            main_row, list(self.presentation_table.primary_key), self.init_shifts(field_key, pres_keys_db),
+            provenance_params or dict())
+
+        # Cheap early decision, before loading any stacks: are the corrected files there and up to date?
+        files_state = 'missing'
         if not overwrite_files:
-            early_files = self._expected_corrected_files(
-                field_key, main_row, roi_mask_dir, old_prefix, new_prefix)
+            early_files = corrected_files
             if len(early_files) > 0 and all(os.path.isfile(f) for f in early_files):
-                return dict(status='skipped', field_key=field_key, reason=f'corrected files exist in {roi_mask_dir}')
+                if not recompute_stale:
+                    return dict(status='skipped', field_key=field_key,
+                                reason=f'corrected files exist in {roi_mask_dir}')
+                files_state = _corrected_files_state(early_files, provenance)
+                if files_state == 'current':
+                    return dict(status='skipped', field_key=field_key, reason='corrected files are up to date')
+                if files_state.startswith('edited'):
+                    return dict(status='skipped', field_key=field_key,
+                                reason=f'corrected files were changed after the correction, kept ({files_state})')
 
         data = self._load_field_stacks(
             field_key, roi_channel=roi_channel, roi_mask_dir=roi_mask_dir,
@@ -1050,20 +1109,26 @@ class RoiMaskTemplate(dj.Manual):
         n_before, n_after = len(np.unique(roi_mask_old[roi_mask_old > 0])), len(np.unique(roi_mask[roi_mask > 0]))
         info = dict(field_key=field_key, n_before=n_before, n_after=n_after, n_added=n_added, n_shrunk=n_shrunk)
 
-        if np.array_equal(roi_mask_old > 0, roi_mask > 0) and n_before == n_after:
-            return dict(info, status='unchanged')
+        status = 'unchanged' if (np.array_equal(roi_mask_old > 0, roi_mask > 0) and n_before == n_after) \
+            else 'corrected'
+        # A stale file (recompute_stale) is always replaced, also by an unchanged mask, so that no outdated
+        # correction is left in roi_mask_dir.
+        if status == 'unchanged' and not save_unchanged and files_state != 'stale':
+            return dict(info, status=status, saved=False)
 
         if not self._presentation_masks:  # Motion mode: one field mask file of the presentation of the mask
             output_files = self._field_roi_mask_files(
                 [pres_keys[ref_idx]], roi_mask_dir, old_prefix=old_prefix, new_prefix=new_prefix)
             shifts = [(0, 0)]
 
-        if not overwrite_files and all(os.path.isfile(f) for f in output_files):
+        if not overwrite_files and files_state == 'missing' and all(os.path.isfile(f) for f in output_files):
             return dict(status='skipped', field_key=field_key, reason=f'corrected files exist in {roi_mask_dir}')
 
-        self._save_roi_mask_files(output_files, [
-            shift_array(roi_mask, shift=(-shift[0], -shift[1]), cval=0) for shift in shifts])
-        return dict(info, status='corrected')
+        roi_masks = [shift_array(roi_mask, shift=(-shift[0], -shift[1]), cval=0) for shift in shifts]
+        self._save_roi_mask_files(output_files, roi_masks)
+        for output_file, saved_mask in zip(output_files, roi_masks):
+            _write_correction_provenance(output_file, provenance, saved_mask)
+        return dict(info, status=status, saved=True)
 
     def _field_stack(self, field_key: dict, pres_key: dict, data_name: str):
         """Stack of a presentation after the stimulus onset (x, y, t). None if no file is found."""
@@ -1590,6 +1655,90 @@ class RoiMaskTemplate(dj.Manual):
             print(f'Deployed ROI mask for field_key=\n{field_key}\n'
                   f'({n_new} presentations; populated ROI table: {roi_table is not None})')
 
+    def list_roi_masks_to_deploy(
+            self,
+            roi_mask_dir: str = 'CorrectedROIs',
+            field_keys: list | None = None,
+            old_prefix: str | None = None,
+            new_prefix: str | None = None,
+    ) -> list:
+        """Fields whose mask files in ``roi_mask_dir`` (e.g. written by ``correct_roi_masks``) are not what the
+        database holds: the database entry was loaded from another file, or the file changed since.
+
+        Args:
+            roi_mask_dir: Sub-directory of the mask files.
+            field_keys: Fields to check (e.g. those with a valid correction). Default: all fields with a ROI mask.
+                Fields without (all) mask files in ``roi_mask_dir`` are never listed.
+            old_prefix: Path prefix to replace when resolving file paths.
+            new_prefix: Replacement path prefix.
+
+        Returns:
+            The list of field keys to deploy, see ``deploy_roi_masks``.
+        """
+        if field_keys is not None and len(field_keys) == 0:
+            return []
+        field_keys = (self & (field_keys if field_keys is not None else dict())).proj().to_dicts()
+        to_deploy = []
+        for field_key in field_keys:
+            main_row = (self & field_key).fetch1()
+            files = self._expected_corrected_files(field_key, main_row, roi_mask_dir, old_prefix, new_prefix)
+            if len(files) == 0 or not all(os.path.isfile(f) for f in files):
+                continue
+            if self._db_mask_files(field_key) != {os.path.normpath(str(f)) for f in files} \
+                    or len(self.check_filesystem_consistency(restrictions=field_key, verbose=False)) > 0:
+                to_deploy.append(field_key)
+        return to_deploy
+
+    def _db_mask_files(self, field_key: dict) -> set:
+        """Local paths of the files the database masks of a field were loaded from."""
+        mask_tab = self.RoiMaskPresentation if self._presentation_masks else self
+        return {os.path.normpath(str(local_file_path(f, self._filepath_store)))
+                for f in (mask_tab & field_key).to_arrays('roi_mask_file')}
+
+    def deploy_roi_masks(
+            self,
+            field_keys: list,
+            roi_mask_dir: str = 'CorrectedROIs',
+            old_prefix: str | None = None,
+            new_prefix: str | None = None,
+            max_shift: int | None = None,
+            verbose: bool = True,
+    ) -> list:
+        """Replace the ROI masks of many fields by their mask files in ``roi_mask_dir``, in one batch.
+
+        Faster than ``deploy_roi_mask`` per field: the entries of all fields are deleted at once (**this cascades to
+        ALL downstream tables**), then the files are loaded as with ``rescan_filesystem(source='autorois')``. Nothing
+        is repopulated. Use ``list_roi_masks_to_deploy`` to deploy only what changed.
+
+        Returns:
+            The field keys that have no ROI mask afterwards (their files could not be loaded). Load another mask for
+            them, e.g. with ``rescan_filesystem`` from the original source.
+        """
+        field_keys = (self & field_keys).proj().to_dicts() if len(field_keys) > 0 else []
+        if len(field_keys) == 0:
+            if verbose:
+                print('Nothing to deploy.')
+            return []
+        missing = []
+        for k in field_keys:
+            files = self._expected_corrected_files(k, (self & k).fetch1(), roi_mask_dir, old_prefix, new_prefix)
+            if len(files) == 0 or not all(os.path.isfile(f) for f in files):
+                missing.append(k)
+        if len(missing) > 0:
+            raise FileNotFoundError(f'{len(missing)} fields have no (complete) mask files in {roi_mask_dir}, '
+                                    f'nothing was changed: {missing[:5]}')
+
+        (self & field_keys).delete(prompt=False)
+        err_list = self.rescan_filesystem(
+            restrictions=field_keys, source='autorois', roi_mask_dir=roi_mask_dir, old_prefix=old_prefix,
+            new_prefix=new_prefix, max_shift=max_shift, suppress_errors=True)
+        failed = [k for k in field_keys if len(self & k) == 0]
+        if verbose:
+            print(f'Deployed {len(field_keys) - len(failed)} of {len(field_keys)} fields from {roi_mask_dir}.')
+            for key, e in err_list:
+                print(f'  failed: {key} {e!r}')
+        return failed
+
     def check_filesystem_consistency(
             self,
             restrictions: dict | None = None,
@@ -1745,8 +1894,9 @@ class RoiMaskTemplate(dj.Manual):
                 print('pres_keys:', [k for k in pres_keys])
             return
 
-        if not self._presentation_masks:
+        if not self._presentation_masks and source != 'igor':
             # Motion mode: a field mask file names its presentation, no choice by fit and no alignment needed.
+            # source='igor' only loads Igor masks, so field mask files are ignored then.
             field_pres_key, field_file = self._find_field_roi_mask_file(
                 pres_keys, roi_mask_dir, old_prefix=old_prefix, new_prefix=new_prefix)
             if field_file is not None:
@@ -2171,6 +2321,51 @@ def _remove_vessel_rois(roi_mask: np.ndarray, data: dict, ref_idx: int, vessel_t
     vessel_mask = estimate_vessel_mask(alt_img, main_img, n_artifact=data['n_artifact'], alt_z=vessel_threshold)
     return remove_vessel_rois(roi_mask, vessel_mask, max_overlap=max_vessel_overlap, connectivity=connectivity,
                               verbose=False)
+
+
+def _mask_hash(roi_mask: np.ndarray) -> str:
+    """Hash of a mask's shape and values, independent of the integer dtype."""
+    roi_mask = np.ascontiguousarray(np.asarray(roi_mask), dtype=np.int64)
+    return hashlib.sha1(repr(roi_mask.shape).encode() + roi_mask.tobytes()).hexdigest()
+
+
+def _correction_provenance(main_row: dict, pres_primary_key: list, shifts: list | None, params: dict) -> dict:
+    """What a corrected mask was computed from: the base mask in the database (with the presentation it belongs to,
+    its alignment and the presentation shifts) and the correction parameters."""
+    base_mask = load_array(main_row['roi_mask'])
+    base = dict(mask=_mask_hash(base_mask),
+                main_row={k: str(main_row[k]) for k in [*pres_primary_key, 'align_dx', 'align_dy'] if k in main_row},
+                shifts=None if shifts is None else [[int(s) for s in shift] for shift in shifts])
+    return dict(base=hashlib.sha1(json.dumps(base, sort_keys=True, default=str).encode()).hexdigest(),
+                params=json.loads(json.dumps(params, sort_keys=True, default=str)))
+
+
+def _provenance_file(mask_file: str) -> str:
+    return f'{mask_file}.json'
+
+
+def _write_correction_provenance(mask_file: str, provenance: dict, saved_mask: np.ndarray) -> None:
+    with open(_provenance_file(mask_file), 'w') as f:
+        json.dump(dict(provenance, file=_mask_hash(saved_mask)), f, indent=1, sort_keys=True)
+
+
+def _corrected_files_state(mask_files: list, provenance: dict) -> str:
+    """State of existing corrected files compared to ``provenance``: 'current' (up to date), 'edited ...' (changed
+    after the correction; kept) or 'stale' (other base mask or parameters, or no provenance file)."""
+    state = 'current'
+    for mask_file in mask_files:
+        try:
+            with open(_provenance_file(mask_file), 'r') as f:
+                saved = json.load(f)
+        except (OSError, ValueError):
+            state = 'stale'  # No (readable) provenance file: made by an older version
+            continue
+        if saved.get('file') != _mask_hash(load_roi_mask_file(str(mask_file))):
+            changed = [k for k in ('base', 'params') if saved.get(k) != provenance[k]]
+            return 'edited' + (f"; {' and '.join(changed)} changed since" if changed else '')
+        if saved.get('base') != provenance['base'] or saved.get('params') != provenance['params']:
+            state = 'stale'
+    return state
 
 
 def _free_memory() -> None:
