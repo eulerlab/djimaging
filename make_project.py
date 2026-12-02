@@ -74,6 +74,10 @@ BLOCKS = {
     'mouse_cam': dict(
         description='Mouse cam (natural movie) orientation: MouseCamGeometry',
         requires=['stimulator']),
+    'stimulator_delay': dict(
+        description='Stimulator delay check: LightArtifactDelay, the delay of every chirp presentation measured from '
+                    'the light artifact of the raw .smp file, and a proposed value per Stimulator row',
+        requires=['stimulator']),
     'mb_direction': dict(
         description='Moving bar directions on the retina: MovingBarVersion, MbDirectionMap, MbRetinalPrefDir',
         requires=['basic', 'stimulator']),

@@ -2,3 +2,4 @@ from .stimulator import StimulatorTemplate, ExperimentStimulatorTemplate, Imagin
     ExperimentImagingSetupTemplate
 from .mb_direction import MovingBarVersionTemplate, MbDirectionMapTemplate, MbRetinalPrefDirTemplate
 from .mouse_cam import MouseCamGeometryTemplate
+from .stimulator_delay import LightArtifactDelayTemplate
