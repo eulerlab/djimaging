@@ -164,6 +164,24 @@ def test_load_presentation_channels_without_structural_channel(monkeypatch):
     assert data['ch1'] is None
 
 
+def test_load_presentation_channels_missing_structural_channel_in_file(monkeypatch):
+    """One-channel recordings: the reader warns and fills the channel with zeros; motion uses no structural channel."""
+    import warnings
+    ch0 = np.arange(24, dtype=np.float32).reshape(2, 3, 4)
+
+    def load_stacks(filepath, from_raw_data, ch_names):
+        warnings.warn('Failed to load channel=wDataCh1 for x.smp with error: list index out of range')
+        return {'wDataCh0': ch0, 'wDataCh1': np.zeros_like(ch0)}, {}
+
+    monkeypatch.setattr(read_utils, 'load_stacks', load_stacks)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        data = md.load_presentation_channels(_presentation(), _UserInfo(), FakeRel(dict(from_raw_data=True)), {},
+                                             structural=True)
+    assert data['ch1'] is None
+    np.testing.assert_array_equal(data['ch0'], ch0)
+
+
 def test_reference_pres_key_selects_presentation_primary_key():
     roi_mask_table = FakeRel(dict(field='f1', stim_name='chirp', condition='ctrl', roi_mask=np.ones((2, 2)),
                                   pres_data_file='x.h5'))
