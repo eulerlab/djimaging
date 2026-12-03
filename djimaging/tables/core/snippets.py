@@ -146,13 +146,16 @@ class SnippetsTemplate(dj.Computed):
 
         pp_trace_times = np.arange(len(pp_trace)) * pp_trace_dt + pp_trace_t0
 
-        snippets, snippets_times, triggertimes_snippets, droppedlastrep_flag = split_trace_by_reps(
-            pp_trace, pp_trace_times, triggertimes, ntrigger_rep,
-            delay=delay, allow_drop_last=True, pad_trace=self._pad_trace)
+        try:
+            snippets, snippets_times, triggertimes_snippets, droppedlastrep_flag = split_trace_by_reps(
+                pp_trace, pp_trace_times, triggertimes, ntrigger_rep,
+                delay=delay, allow_drop_last=True, pad_trace=self._pad_trace)
+        except ValueError as e:
+            raise ValueError(f"{key}: {e}") from e
 
         dt_baseline = self.get_snippet_base_dt(stim_name)
         if dt_baseline is not None:
-            n_baseline = int(np.round(dt_baseline / np.mean(np.diff(snippets_times, axis=0))))
+            n_baseline = int(np.round(dt_baseline / pp_trace_dt))
             snippets = snippets - np.median(snippets[:n_baseline, :], axis=0)
 
         self.insert1(dict(
