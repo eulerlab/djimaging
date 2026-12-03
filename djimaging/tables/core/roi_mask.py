@@ -928,6 +928,10 @@ class RoiMaskTemplate(dj.Manual):
                 changed after the correction (e.g. edited in the ROI canvas; these are reported as skipped). Stale
                 files, including files without provenance file, are recomputed and replaced, also by an unchanged
                 mask. If False, existing files are always kept.
+                In motion mode, a field mask file of another presentation than the database mask (e.g. the correction
+                of an earlier mask that was stored with another presentation) blocks loading the field mask file. It
+                is removed with ``recompute_stale`` or ``overwrite_files`` unless it was changed after the correction;
+                otherwise the field is skipped.
             deploy: If True, replace the database entry of every corrected field with the corrected masks right
                 away (``deploy_roi_mask``). **This deletes everything downstream of the ROI mask of that field**
                 and only repopulates ``roi_table``. Requires ``roi_table``.
@@ -939,7 +943,8 @@ class RoiMaskTemplate(dj.Manual):
             A dict with the lists ``corrected`` (a dict per field with the field key and the number of ROIs
             ``n_before``, ``n_after``, ``n_added`` and ``n_shrunk``), ``unchanged`` (field keys; saved with
             ``save_unchanged`` or if they replaced a stale file), ``skipped`` (dicts with field key and reason),
-            ``deployed`` (field keys) and ``errors`` (tuples of field key and exception).
+            ``deployed`` (field keys), ``errors`` (tuples of field key and exception) and ``removed`` (outdated field
+            mask files of other presentations that were removed, motion mode).
         """
         if connectivity not in (1, 2):
             raise ValueError(f'connectivity={connectivity} must be 1 or 2')
@@ -948,7 +953,7 @@ class RoiMaskTemplate(dj.Manual):
 
         restrictions = dict() if restrictions is None else restrictions
         field_keys = (self & restrictions).proj().to_dicts()
-        result = dict(corrected=[], unchanged=[], skipped=[], deployed=[], errors=[])
+        result = dict(corrected=[], unchanged=[], skipped=[], deployed=[], errors=[], removed=[])
         if len(field_keys) == 0:
             if verbose:
                 print('No ROI masks found.')
@@ -975,6 +980,18 @@ class RoiMaskTemplate(dj.Manual):
                 if verbose:
                     print(f'[{i}/{len(field_keys)}] {field_key}')
                 try:
+                    if not self._presentation_masks:
+                        skip_reason, removed = self._remove_other_field_roi_mask_files(
+                            field_key, roi_mask_dir, old_prefix=old_prefix, new_prefix=new_prefix,
+                            remove=overwrite_files or recompute_stale)
+                        result['removed'] += removed
+                        if verbose and len(removed) > 0:
+                            print(f'  removed outdated field mask files of other presentations: {removed}')
+                        if skip_reason is not None:
+                            result['skipped'].append(dict(field_key=field_key, reason=skip_reason))
+                            if verbose:
+                                print(f'  skipped: reason={skip_reason}')
+                            continue
                     info = self._correct_field_roi_mask(
                         field_key, autorois_model, roi_channel=roi_channel, roi_mask_dir=roi_mask_dir,
                         old_prefix=old_prefix, new_prefix=new_prefix, use_stim_onset=use_stim_onset, clean=clean,
@@ -1021,6 +1038,48 @@ class RoiMaskTemplate(dj.Manual):
                 file_format=self._get_roi_file_format()) for f in pres_files]
         ref_pres_key = {k: main_row[k] for k in self.presentation_table.primary_key}
         return self._field_roi_mask_files([ref_pres_key], roi_mask_dir, old_prefix=old_prefix, new_prefix=new_prefix)
+
+    def _other_field_roi_mask_files(self, field_key: dict, main_row: dict, roi_mask_dir: str,
+                                    old_prefix: str | None, new_prefix: str | None) -> list:
+        """Motion mode: existing field mask files of a field in ``roi_mask_dir`` that belong to another presentation
+        than the database mask, e.g. corrections of an earlier mask that was stored with another presentation. They
+        make the field mask file of the field ambiguous (``_find_field_roi_mask_file``), so it cannot be loaded."""
+        if self._presentation_masks:
+            return []
+        expected = {_norm_path(f) for f in self._expected_corrected_files(
+            field_key, main_row, roi_mask_dir, old_prefix, new_prefix)}
+        pres_keys = (self.presentation_table & field_key).proj().to_dicts()
+        return [f for f in self._field_roi_mask_files(pres_keys, roi_mask_dir, old_prefix=old_prefix,
+                                                      new_prefix=new_prefix)
+                if os.path.isfile(f) and _norm_path(f) not in expected]
+
+    def _remove_other_field_roi_mask_files(self, field_key: dict, roi_mask_dir: str, old_prefix: str | None,
+                                           new_prefix: str | None, remove: bool) -> tuple[str | None, list]:
+        """Motion mode: remove the outdated corrected field mask files of other presentations of a field, see
+        ``_other_field_roi_mask_files``. A file is outdated if it is unchanged since the correction wrote it, or has no
+        provenance file (older version, as in ``recompute_stale``); files changed after the correction (e.g. in the ROI
+        canvas) are kept.
+
+        Returns:
+            ``(skip_reason, removed_files)``: ``skip_reason`` is None if the field can be corrected, else why not (an
+            edited file of another presentation, or outdated files that are only removed with ``remove``).
+        """
+        main_row = (self & field_key).fetch1()
+        others = self._other_field_roi_mask_files(field_key, main_row, roi_mask_dir, old_prefix, new_prefix)
+        if len(others) == 0:
+            return None, []
+        edited = [f for f in others if _field_file_was_edited(f)]
+        if len(edited) > 0:
+            return (f'field mask file of another presentation than the database mask was changed after the '
+                    f'correction, delete or rename it: {edited}'), []
+        if not remove:
+            return (f'outdated field mask file of another presentation than the database mask, removed with '
+                    f'recompute_stale=True: {others}'), []
+        for f in others:
+            os.remove(f)
+            if os.path.isfile(_provenance_file(f)):
+                os.remove(_provenance_file(f))
+        return None, others
 
     def _correct_field_roi_mask(
             self, field_key: dict, autorois_model, roi_channel, roi_mask_dir, old_prefix, new_prefix,
@@ -1678,7 +1737,7 @@ class RoiMaskTemplate(dj.Manual):
         if field_keys is not None and len(field_keys) == 0:
             return []
         field_keys = (self & (field_keys if field_keys is not None else dict())).proj().to_dicts()
-        to_deploy = []
+        to_deploy, ambiguous = [], []
         for field_key in field_keys:
             main_row = (self & field_key).fetch1()
             files = self._expected_corrected_files(field_key, main_row, roi_mask_dir, old_prefix, new_prefix)
@@ -1686,7 +1745,14 @@ class RoiMaskTemplate(dj.Manual):
                 continue
             if self._db_mask_files(field_key) != {os.path.normpath(str(f)) for f in files} \
                     or len(self.check_filesystem_consistency(restrictions=field_key, verbose=False)) > 0:
-                to_deploy.append(field_key)
+                if len(self._other_field_roi_mask_files(field_key, main_row, roi_mask_dir, old_prefix, new_prefix)):
+                    ambiguous.append(field_key)
+                else:
+                    to_deploy.append(field_key)
+        if len(ambiguous) > 0:
+            warnings.warn(f'{len(ambiguous)} fields are not listed: they also have field mask files of another '
+                          f'presentation in {roi_mask_dir}, which could not be loaded (remove outdated ones with '
+                          f'correct_roi_masks(recompute_stale=True)): {ambiguous[:5]}')
         return to_deploy
 
     def _db_mask_files(self, field_key: dict) -> set:
@@ -1719,14 +1785,21 @@ class RoiMaskTemplate(dj.Manual):
             if verbose:
                 print('Nothing to deploy.')
             return []
-        missing = []
+        missing, ambiguous = [], []
         for k in field_keys:
-            files = self._expected_corrected_files(k, (self & k).fetch1(), roi_mask_dir, old_prefix, new_prefix)
+            main_row = (self & k).fetch1()
+            files = self._expected_corrected_files(k, main_row, roi_mask_dir, old_prefix, new_prefix)
             if len(files) == 0 or not all(os.path.isfile(f) for f in files):
                 missing.append(k)
+            elif len(self._other_field_roi_mask_files(k, main_row, roi_mask_dir, old_prefix, new_prefix)) > 0:
+                ambiguous.append(k)
         if len(missing) > 0:
             raise FileNotFoundError(f'{len(missing)} fields have no (complete) mask files in {roi_mask_dir}, '
                                     f'nothing was changed: {missing[:5]}')
+        if len(ambiguous) > 0:
+            raise ValueError(f'{len(ambiguous)} fields also have field mask files of another presentation in '
+                             f'{roi_mask_dir}, nothing was changed (remove outdated ones with '
+                             f'correct_roi_masks(recompute_stale=True)): {ambiguous[:5]}')
 
         (self & field_keys).delete(prompt=False)
         err_list = self.rescan_filesystem(
@@ -2347,6 +2420,21 @@ def _provenance_file(mask_file: str) -> str:
 def _write_correction_provenance(mask_file: str, provenance: dict, saved_mask: np.ndarray) -> None:
     with open(_provenance_file(mask_file), 'w') as f:
         json.dump(dict(provenance, file=_mask_hash(saved_mask)), f, indent=1, sort_keys=True)
+
+
+def _field_file_was_edited(mask_file: str) -> bool:
+    """True if a corrected mask file was changed after the correction wrote it. Files without (readable) provenance
+    file count as not edited (made by an older version), as in ``_corrected_files_state``."""
+    try:
+        with open(_provenance_file(mask_file), 'r') as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return saved.get('file') != _mask_hash(load_roi_mask_file(str(mask_file)))
+
+
+def _norm_path(path) -> str:
+    return os.path.normcase(os.path.normpath(str(path)))
 
 
 def _corrected_files_state(mask_files: list, provenance: dict) -> str:
