@@ -323,34 +323,8 @@ class PresentationTemplate(RecordingSetupMixin, dj.Computed):
                              repeated_stim=isrepeated, ntrigger_rep=ntrigger_rep, time_precision=trigger_precision)
 
         if compute_from_stack or from_raw_data:
-            rec.compute_triggers(trigger_threshold='auto')
-            i = 0
-
-            found_triggers = rec.trigger_times.size
             min_expected_triggers = 2 * ntrigger_rep if isrepeated else int(0.8 * ntrigger_rep)
-
-            original_threshold = rec.trigger_threshold
-
-            # If expects triggers and way too few found repeat
-            while (found_triggers < min_expected_triggers) and i < 5:
-                if verboselvl > 1:
-                    print(f"Found {found_triggers} triggers, expected more than {min_expected_triggers} triggers. \n"
-                          f"Trying to reduce trigger threshold for {filepath}")
-
-                rec.trigger_threshold = 0.8 * rec.trigger_threshold
-                rec.compute_triggers()
-                i += 1
-
-            if found_triggers < min_expected_triggers:
-                rec.trigger_threshold = original_threshold
-                rec.compute_triggers()
-
-                warnings.warn(
-                    f"Found {found_triggers} triggers, expected more than {min_expected_triggers} triggers. \n"
-                    f"Trying to reduce trigger threshold for {filepath}")
-
-            if i > 0 and verboselvl > 0:
-                print(f"Reduced trigger threshold to {rec.trigger_threshold:.3g} for {filepath}")
+            compute_triggers_with_retry(rec, min_expected_triggers=min_expected_triggers, verboselvl=verboselvl)
 
         pres_entry, scaninfo_entry, avg_entries = self._complete_keys(pres_key, rec)
 
@@ -427,6 +401,38 @@ class PresentationTemplate(RecordingSetupMixin, dj.Computed):
 
         return pres_entry, scaninfo_entry, avg_entries
 
+    def check_triggers(self, *restrictions, only_broken: bool = True, **check_kwargs):
+        """Detect broken triggers (read-only): wrong count, duplicates, triggers outside the recording, irregular
+        repetitions or a timing that differs from the other presentations of the stimulus.
+
+        See :mod:`djimaging.utils.trigger_checks` for the issue codes and ``check_kwargs`` (tolerances).
+
+        Args:
+            *restrictions: Restrictions of the presentations to check.
+            only_broken: Return only presentations with issues.
+
+        Returns:
+            A DataFrame with one row per presentation: key, ``n_triggers``, ``issues`` and ``details``.
+        """
+        from djimaging.utils.trigger_checks import check_triggers_of_presentations
+
+        restricted = self
+        for restriction in restrictions:  # combined with AND, as in populate
+            restricted = restricted & restriction
+
+        rel = self * self.ScanInfo().proj('scan_period') * self.stimulus_table().proj('ntrigger_rep', 'isrepeated')
+        rows = (rel & restricted.proj()).proj('triggertimes', 'nframes', 'scan_period', 'ntrigger_rep',
+                                       'isrepeated').to_dicts()
+        # The typical timing of a stimulus comes from all its presentations, not only the restricted ones
+        stim_names = sorted({row['stim_name'] for row in rows})
+        reference_rows = (rel & [dict(stim_name=s) for s in stim_names]).proj(
+            'triggertimes', 'ntrigger_rep', 'isrepeated').to_dicts() if stim_names else []
+        for row in [*rows, *reference_rows]:
+            row['triggertimes'] = load_array(row['triggertimes'])
+
+        return check_triggers_of_presentations(rows, key_names=list(self.primary_key), only_broken=only_broken,
+                                               reference_rows=reference_rows, **check_kwargs)
+
     def plot1(self, key: dict = None, gamma: float = 0.7) -> None:
         """Plot the main and alternative channel stack averages for one presentation.
 
@@ -475,6 +481,39 @@ class PresentationTemplate(RecordingSetupMixin, dj.Computed):
         ax.set_title(f"{len(triggertimes)} triggers detected")
         ax.plot(np.arange(trigger_trace.size) * (rec.scan_line_duration / rec.pix_nx),
                 trigger_trace)
-        ax.axhline(rec.trigger_threshold, c='r')
-        ax.plot(triggertimes, np.full(len(triggertimes), rec.trigger_threshold), 'ro')
+        if np.isfinite(rec.trigger_threshold):  # inf for a flat trigger channel
+            ax.axhline(rec.trigger_threshold, c='r')
+            ax.plot(triggertimes, np.full(len(triggertimes), rec.trigger_threshold), 'ro')
         return fig, ax, rec
+
+
+def compute_triggers_with_retry(rec: ScanMRecording, min_expected_triggers: int, n_retries: int = 5,
+                                factor: float = 0.8, verboselvl: int = 0) -> None:
+    """Compute the triggers of `rec` with the auto threshold, lowering it if too few triggers are found.
+
+    The threshold is multiplied by `factor` up to `n_retries` times until at least `min_expected_triggers` are found.
+    If that never happens, the auto threshold is restored and a warning is issued. A flat trigger channel (auto
+    threshold ``inf``) has no pulses to find and is not retried.
+    """
+    rec.compute_triggers(trigger_threshold='auto')
+    original_threshold = rec.trigger_threshold
+    n_found = rec.trigger_times.size
+
+    i = 0
+    while n_found < min_expected_triggers and i < n_retries and np.isfinite(rec.trigger_threshold):
+        if verboselvl > 1:
+            print(f"Found {n_found} triggers, expected at least {min_expected_triggers}. "
+                  f"Reducing the trigger threshold for {rec.filepath}")
+        rec.trigger_threshold = factor * rec.trigger_threshold
+        rec.compute_triggers()
+        n_found = rec.trigger_times.size
+        i += 1
+
+    if n_found < min_expected_triggers:
+        if i > 0:
+            rec.compute_triggers(trigger_threshold=original_threshold)
+            n_found = rec.trigger_times.size
+        warnings.warn(f"Found {n_found} triggers, expected at least {min_expected_triggers}"
+                      f"{' (also with a reduced trigger threshold)' if i > 0 else ''}: {rec.filepath}")
+    elif i > 0 and verboselvl > 0:
+        print(f"Reduced trigger threshold to {rec.trigger_threshold:.3g} for {rec.filepath}")
