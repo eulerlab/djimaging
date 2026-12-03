@@ -1,20 +1,24 @@
 """Detect broken trigger times of a stimulus presentation.
 
 Checks use only the trigger times, the expected number of triggers of the stimulus (``ntrigger_rep``,
-``isrepeated``) and optionally the recording duration and the typical trigger timing of the stimulus (from the other
+``isrepeated``, and for non-repeated stimuli with versions of different length
+``stim_dict['ntrigger_versions']``) and optionally the recording duration and the typical trigger timing of the stimulus (from the other
 presentations of the same stimulus). They do not read raw data.
 
 Issue codes (see :func:`check_triggers`):
 
 - ``no_triggers``: no triggers, although the stimulus has triggers (e.g. a flat trigger channel).
-- ``count``: number of triggers is not a multiple of ``ntrigger_rep`` (repeated) or not ``ntrigger_rep`` (not repeated).
+- ``count``: number of triggers is not a multiple of ``ntrigger_rep`` (repeated) or not one of the accepted counts
+  ``ntrigger_versions`` (default ``[ntrigger_rep]``; not repeated). With ``count_rel_tol`` a non-repeated
+  presentation may have up to that fraction of triggers fewer (recording stopped shortly before the stimulus end).
 - ``single_rep``: a repeated stimulus with fewer than two complete repetitions.
 - ``duplicate``: two triggers closer than ``min_interval`` (spurious triggers, e.g. from noise).
 - ``outside_recording``: triggers before the start or after the end of the recording.
 - ``irregular_reps``: repetitions of unequal length (missing or extra triggers within the presentation).
 - ``irregular_within_rep``: the trigger pattern within a repetition differs between repetitions.
-- ``timing_vs_stimulus``: repetition period (repeated) or trigger span (not repeated) differs from the typical one of
-  the stimulus (e.g. wrong stimulus version or wrongly listed file).
+- ``timing_vs_stimulus``: repetition period (repeated) or median trigger interval (not repeated) differs from the
+  typical one of the stimulus (e.g. wrong stimulus or wrongly listed file). For non-repeated stimuli the interval is
+  used, not the span, so that versions of different length and shortened recordings share one typical value.
 """
 from __future__ import annotations
 
@@ -25,7 +29,8 @@ ISSUE_CODES = ('no_triggers', 'count', 'single_rep', 'duplicate', 'outside_recor
 
 
 def trigger_timing(triggertimes: np.ndarray, ntrigger_rep: int, isrepeated: bool) -> float:
-    """Characteristic duration of the triggers: median repetition period (repeated) or span (not repeated).
+    """Characteristic duration of the triggers: median repetition period (repeated) or median trigger interval
+    (not repeated).
 
     Returns NaN if it cannot be computed (fewer than two complete repetitions, or fewer than two triggers).
     """
@@ -37,12 +42,13 @@ def trigger_timing(triggertimes: np.ndarray, ntrigger_rep: int, isrepeated: bool
         if triggertimes.size // ntrigger_rep < 2:
             return np.nan
         return float(np.median(np.diff(rep_starts[:triggertimes.size // ntrigger_rep])))
-    return float(triggertimes[-1] - triggertimes[0])
+    return float(np.median(np.diff(triggertimes)))
 
 
 def check_triggers(triggertimes: np.ndarray, ntrigger_rep: int, isrepeated: bool, duration: float | None = None,
-                   expected_timing: float | None = None, min_interval: float = 0.1, abs_tol: float = 0.25,
-                   rel_tol: float = 0.05, stim_rel_tol: float = 0.1, edge_tol: float = 0.5) -> dict[str, str]:
+                   expected_timing: float | None = None, ntrigger_versions=None, count_rel_tol: float = 0.,
+                   min_interval: float = 0.1, abs_tol: float = 0.25, rel_tol: float = 0.05, stim_rel_tol: float = 0.1,
+                   edge_tol: float = 0.5) -> dict[str, str]:
     """Check the trigger times of one presentation.
 
     Parameters
@@ -59,6 +65,12 @@ def check_triggers(triggertimes: np.ndarray, ntrigger_rep: int, isrepeated: bool
     expected_timing : float, optional
         Typical :func:`trigger_timing` of the stimulus (e.g. the median over its presentations). Enables
         ``timing_vs_stimulus``.
+    ntrigger_versions : list of int, optional
+        Accepted trigger counts of a non-repeated stimulus with versions of different length
+        (``stim_dict['ntrigger_versions']``). Default: ``[ntrigger_rep]``. Ignored for repeated stimuli.
+    count_rel_tol : float
+        Non-repeated stimuli: a count from ``(1 - count_rel_tol) * version`` up to ``version`` is accepted (a few
+        triggers missing at the end). Default 0: exact.
     min_interval : float
         Minimum interval between two triggers in seconds.
     abs_tol, rel_tol : float
@@ -89,8 +101,10 @@ def check_triggers(triggertimes: np.ndarray, ntrigger_rep: int, isrepeated: bool
             issues['count'] = f'{n} triggers, not a multiple of {ntrigger_rep}'
         if n_reps < 2:
             issues['single_rep'] = f'{n_reps} complete repetitions'
-    elif n != ntrigger_rep:
-        issues['count'] = f'{n} triggers, expected {ntrigger_rep}'
+    else:
+        versions = sorted({int(v) for v in ntrigger_versions}) if ntrigger_versions else [int(ntrigger_rep)]
+        if not any((1 - count_rel_tol) * v <= n <= v for v in versions):
+            issues['count'] = f'{n} triggers, expected {" or ".join(map(str, versions))}'
 
     if n > 1:
         intervals = np.diff(t)
@@ -126,7 +140,7 @@ def check_triggers(triggertimes: np.ndarray, ntrigger_rep: int, isrepeated: bool
     if expected_timing is not None and np.isfinite(expected_timing) and expected_timing > 0:
         timing = trigger_timing(t, ntrigger_rep, isrepeated)
         if np.isfinite(timing) and abs(timing - expected_timing) > stim_rel_tol * expected_timing:
-            what = 'repetition period' if isrepeated else 'trigger span'
+            what = 'repetition period' if isrepeated else 'trigger interval'
             issues['timing_vs_stimulus'] = f'{what} {timing:.2f} s, typical for the stimulus {expected_timing:.2f} s'
 
     return issues
@@ -141,7 +155,8 @@ def check_triggers_of_presentations(rows: list[dict], key_names: list[str], only
     ----------
     rows : list of dict
         One dict per presentation with the primary key (``key_names``, incl. ``stim_name``) and ``triggertimes``,
-        ``ntrigger_rep``, ``isrepeated`` and optionally ``nframes`` and ``scan_period`` (for the recording duration).
+        ``ntrigger_rep``, ``isrepeated`` and optionally ``ntrigger_versions``, ``nframes`` and ``scan_period`` (for the
+        recording duration).
     key_names : list of str
         Primary key attributes to report.
     only_broken : bool
@@ -171,7 +186,8 @@ def check_triggers_of_presentations(rows: list[dict], key_names: list[str], only
         duration = nframes * scan_period if nframes is not None and scan_period is not None and scan_period > 0 \
             else None
         issues = check_triggers(row['triggertimes'], row['ntrigger_rep'], row['isrepeated'], duration=duration,
-                                expected_timing=expected.get(row['stim_name']), **check_kwargs)
+                                expected_timing=expected.get(row['stim_name']),
+                                ntrigger_versions=row.get('ntrigger_versions'), **check_kwargs)
         if only_broken and not issues:
             continue
         records.append({**{k: row[k] for k in key_names},

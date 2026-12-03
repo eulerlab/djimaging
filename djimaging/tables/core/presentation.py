@@ -317,13 +317,16 @@ class PresentationTemplate(RecordingSetupMixin, dj.Computed):
         setup_kwargs = self.recording_setup_kwargs(pres_key)
         from_raw_data, trigger_precision, compute_from_stack = (self.raw_params_table & pres_key).fetch1(
             'from_raw_data', 'trigger_precision', 'compute_from_stack')
-        isrepeated, ntrigger_rep = (self.stimulus_table & pres_key).fetch1("isrepeated", "ntrigger_rep")
+        isrepeated, ntrigger_rep, stim_dict = (self.stimulus_table & pres_key).fetch1(
+            "isrepeated", "ntrigger_rep", "stim_dict")
 
         rec = ScanMRecording(filepath=filepath, **setup_kwargs,
                              repeated_stim=isrepeated, ntrigger_rep=ntrigger_rep, time_precision=trigger_precision)
 
         if compute_from_stack or from_raw_data:
-            min_expected_triggers = 2 * ntrigger_rep if isrepeated else int(0.8 * ntrigger_rep)
+            # Non-repeated stimulus with versions of different length: expect at least the shortest one
+            ntrigger_min = min((stim_dict or {}).get('ntrigger_versions') or [ntrigger_rep])
+            min_expected_triggers = 2 * ntrigger_rep if isrepeated else int(0.8 * ntrigger_min)
             compute_triggers_with_retry(rec, min_expected_triggers=min_expected_triggers, verboselvl=verboselvl)
 
         pres_entry, scaninfo_entry, avg_entries = self._complete_keys(pres_key, rec)
@@ -405,7 +408,9 @@ class PresentationTemplate(RecordingSetupMixin, dj.Computed):
         """Detect broken triggers (read-only): wrong count, duplicates, triggers outside the recording, irregular
         repetitions or a timing that differs from the other presentations of the stimulus.
 
-        See :mod:`djimaging.utils.trigger_checks` for the issue codes and ``check_kwargs`` (tolerances).
+        See :mod:`djimaging.utils.trigger_checks` for the issue codes and ``check_kwargs`` (tolerances, e.g.
+        ``count_rel_tol``). Non-repeated stimuli with versions of different length declare their accepted trigger
+        counts in ``Stimulus.stim_dict['ntrigger_versions']``.
 
         Args:
             *restrictions: Restrictions of the presentations to check.
@@ -427,8 +432,13 @@ class PresentationTemplate(RecordingSetupMixin, dj.Computed):
         stim_names = sorted({row['stim_name'] for row in rows})
         reference_rows = (rel & [dict(stim_name=s) for s in stim_names]).proj(
             'triggertimes', 'ntrigger_rep', 'isrepeated').to_dicts() if stim_names else []
+        # Accepted trigger counts of non-repeated stimuli with versions of different length
+        versions = {s['stim_name']: (s['stim_dict'] or {}).get('ntrigger_versions') for s in (
+            self.stimulus_table() & [dict(stim_name=s) for s in stim_names]).proj('stim_dict').to_dicts()} \
+            if stim_names else {}
         for row in [*rows, *reference_rows]:
             row['triggertimes'] = load_array(row['triggertimes'])
+            row['ntrigger_versions'] = versions.get(row['stim_name'])
 
         return check_triggers_of_presentations(rows, key_names=list(self.primary_key), only_broken=only_broken,
                                                reference_rows=reference_rows, **check_kwargs)

@@ -17,7 +17,7 @@ def test_good_repeated_triggers_have_no_issues():
 
 def test_good_non_repeated_triggers_have_no_issues():
     t = 5. + np.arange(100) * 0.2
-    assert check_triggers(t, ntrigger_rep=100, isrepeated=False, duration=30., expected_timing=19.8) == {}
+    assert check_triggers(t, ntrigger_rep=100, isrepeated=False, duration=30., expected_timing=0.2) == {}
 
 
 def test_stimulus_without_triggers_is_not_checked():
@@ -43,6 +43,40 @@ def test_count_not_multiple():
 
 def test_count_non_repeated():
     assert 'count' in check_triggers(np.arange(90) * 0.2, ntrigger_rep=100, isrepeated=False)
+
+
+def test_count_stimulus_versions():
+    # Blue/green flicker: 3 min (180 triggers) and 5 min (300 triggers) versions
+    t = np.arange(180.)
+    assert 'count' in check_triggers(t, ntrigger_rep=300, isrepeated=False)
+    assert check_triggers(t, ntrigger_rep=300, isrepeated=False, ntrigger_versions=[180, 300],
+                          expected_timing=1.) == {}
+    issues = check_triggers(np.arange(200.), ntrigger_rep=300, isrepeated=False, ntrigger_versions=[180, 300])
+    assert issues['count'] == '200 triggers, expected 180 or 300'
+
+
+def test_count_rel_tol():
+    # A few triggers missing at the end (recording stopped shortly before the stimulus end)
+    t = np.arange(1488) * 0.2
+    assert 'count' in check_triggers(t, ntrigger_rep=1500, isrepeated=False)
+    assert check_triggers(t, ntrigger_rep=1500, isrepeated=False, count_rel_tol=0.02) == {}
+    # Much shorter, or too many triggers, are still reported
+    assert 'count' in check_triggers(t[:1400], ntrigger_rep=1500, isrepeated=False, count_rel_tol=0.02)
+    assert 'count' in check_triggers(np.arange(1501) * 0.2, ntrigger_rep=1500, isrepeated=False, count_rel_tol=0.02)
+
+
+def test_non_repeated_timing_is_the_trigger_interval():
+    # A shortened recording has the typical interval; another trigger rate does not
+    assert 'timing_vs_stimulus' not in check_triggers(np.arange(266) * 0.2, ntrigger_rep=1500, isrepeated=False,
+                                                      expected_timing=0.2)
+    assert 'timing_vs_stimulus' in check_triggers(np.arange(1500) * 0.25, ntrigger_rep=1500, isrepeated=False,
+                                                  expected_timing=0.2)
+
+
+def test_check_triggers_of_presentations_versions():
+    rows = [dict(field=f, stim_name='blue', triggertimes=np.arange(n, dtype=float), ntrigger_rep=300,
+                 isrepeated=False, ntrigger_versions=[180, 300]) for f, n in [('a', 300), ('b', 300), ('c', 180)]]
+    assert len(check_triggers_of_presentations(rows, key_names=['field'])) == 0
 
 
 def test_single_rep():
@@ -93,7 +127,7 @@ def test_timing_vs_stimulus():
 @pytest.mark.parametrize('t, ntrigger_rep, isrepeated, expected', [
     (_chirp_triggers(), 2, True, 33.),
     (_chirp_triggers(n_reps=1), 2, True, np.nan),
-    (np.arange(10.), 10, False, 9.),
+    (np.arange(10.), 10, False, 1.),
     (np.array([1.]), 1, False, np.nan),
 ])
 def test_trigger_timing(t, ntrigger_rep, isrepeated, expected):
