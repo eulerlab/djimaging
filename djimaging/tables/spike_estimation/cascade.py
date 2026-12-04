@@ -27,6 +27,7 @@ class CascadeSpikes(spike_estimation.CascadeSpikesTemplate):
     cascade_params_table = CascadeParams
 """
 
+import gc
 import importlib
 import inspect
 import re
@@ -44,7 +45,7 @@ from matplotlib import pyplot as plt
 from djimaging.utils import math_utils, plot_utils, trace_utils, filter_utils
 from djimaging.utils.dj_storage import load_array
 
-from djimaging.utils.dj_utils import get_primary_key, suppress_output
+from djimaging.utils.dj_utils import get_primary_key, suppress_output, key_restriction, has_restriction_title
 
 from djimaging.tables.core.preprocesstraces import detrend_trace, drop_left_and_right
 from djimaging.utils.plot_utils import plot_trace_and_trigger
@@ -190,15 +191,14 @@ class CascadeTracesTemplate(dj.Computed):
         plt.show()
 
     def plot(self, restriction=None, sort=True):
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         cascade_traces = (self & restriction).to_arrays("pp_trace")
         cascade_traces = math_utils.padded_vstack(cascade_traces, cval=np.nan)
         n = cascade_traces.shape[0]
 
         fig, ax = plt.subplots(1, 1, figsize=(10, 1 + np.minimum(n * 0.1, 10)))
-        if len(restriction) > 0:
+        if has_restriction_title(restriction):
             plot_utils.set_long_title(fig=fig, title=restriction)
 
         sort_idxs = trace_utils.argsort_traces(cascade_traces, ignore_nan=True) if sort else np.arange(n)
@@ -300,10 +300,12 @@ class CascadeSpikesTemplate(dj.Computed):
                     assert os.path.isdir(cascade_folder)
                     print(f'Adding {cascade_folder} to sys.path')
                     sys.path.insert(0, cascade_folder)
+                enable_tensorflow_memory_growth()
                 try:
                     from cascade2p import checks, cascade
-                except ImportError:
-                    raise ImportError(f'Failed to import cascade from folder {cascade_folder}')
+                except ImportError as e:
+                    raise ImportError(f'Failed to import cascade from folder {cascade_folder}: {e!r}. '
+                                      f'Are its dependencies installed (extra "cascade")?') from e
                 checks.check_packages()
                 cascade_commit = get_cascade_commit(cascade_folder)
                 if cascade_has_off_by_one_bug() is True:
@@ -337,12 +339,17 @@ class CascadeSpikesTemplate(dj.Computed):
         model_name = (self.cascade_params_table & key).fetch1('model_name')
         pp_traces = np.stack(pp_traces) if len(pp_traces) > 1 else np.asarray(pp_traces)
 
-        with suppress_output(condition=verboselvl == 0):
-            spike_probs = cascade.predict(
-                model_name, pp_traces,
-                verbosity=verboselvl,
-                model_folder=cascade_models_path,
-            )
+        try:
+            with suppress_output(condition=verboselvl == 0):
+                spike_probs = cascade.predict(
+                    model_name, pp_traces,
+                    verbosity=verboselvl,
+                    model_folder=cascade_models_path,
+                )
+        finally:
+            # cascade.predict loads its models anew for every call; without clearing the Keras session they pile up
+            # on the GPU until it runs out of memory
+            clear_keras_session()
 
         spike_probs = spike_probs.astype(np.float32, copy=False)
         self.insert(
@@ -370,15 +377,14 @@ class CascadeSpikesTemplate(dj.Computed):
         plt.show()
 
     def plot(self, restriction=None, sort=True):
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         spike_prob = (self & restriction).to_arrays("spike_prob")
         spike_prob = math_utils.padded_vstack(spike_prob, cval=np.nan)
         n = spike_prob.shape[0]
 
         fig, ax = plt.subplots(1, 1, figsize=(10, 1 + np.minimum(n * 0.1, 10)))
-        if len(restriction) > 0:
+        if has_restriction_title(restriction):
             plot_utils.set_long_title(fig=fig, title=restriction)
 
         sort_idxs = trace_utils.argsort_traces(spike_prob, ignore_nan=True) if sort else np.arange(n)
@@ -397,6 +403,32 @@ def get_cascade_commit(cascade_folder) -> str | None:
         return None
     commit = res.stdout.strip()
     return commit if res.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', commit) else None
+
+
+def enable_tensorflow_memory_growth():
+    """Let TensorFlow allocate GPU memory as needed instead of reserving almost all of it at start-up.
+
+    Only possible before TensorFlow has initialized the GPUs; afterward the setting is left as it is.
+    """
+    try:
+        import tensorflow as tf
+    except ImportError:
+        return
+    for gpu in tf.config.list_physical_devices('GPU'):
+        try:
+            tf.config.experimental.set_memory_growth(gpu, True)
+        except RuntimeError:  # GPUs already initialized in this process
+            pass
+
+
+def clear_keras_session():
+    """Free the Keras models and graph state that Cascade's predict leaves behind, then collect garbage."""
+    try:
+        import tensorflow as tf
+        tf.keras.backend.clear_session()
+    except (ImportError, AttributeError):
+        pass
+    gc.collect()
 
 
 def cascade_has_off_by_one_bug() -> bool | None:

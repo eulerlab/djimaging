@@ -75,7 +75,7 @@ from tqdm.auto import tqdm
 
 from djimaging.tables.receptivefield.fast_sta import FastStaParamsTemplate, FastStaTemplate
 from djimaging.utils.dj_storage import load_array
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction
 from djimaging.utils.receptive_fields.glm_utils import ReceptiveFieldGLM, fit_receptive_field_glm, \
     fit_receptive_field_glms, plot_rf_summary, quality_test
 
@@ -439,15 +439,20 @@ class RfGlmQualityDictTemplate(dj.Computed):
             mse_test=quality_dict.get('mse_test', np.nan),
         ))
 
-    def plot(self, *restrictions) -> None:
+    def plot(self, *restrictions):
         """Fetch quality metrics as a DataFrame (no plot produced).
 
         Parameters
         ----------
         *restrictions : dict
-            Optional DataJoint restrictions to apply before fetching.
+            Optional DataJoint restrictions, all applied (AND) before fetching.
+
+        Returns
+        -------
+        pd.DataFrame
+            Quality metrics of the matching entries.
         """
-        df_q = (self & restrictions).to_pandas()
+        return (self & dj.AndList(key_restriction(list(restrictions)))).to_pandas()
 
 
 class RfGlmQualityParamsTemplate(dj.Lookup):

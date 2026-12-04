@@ -46,6 +46,16 @@ cellviz = [
     "imageio-ffmpeg>=0.5.1",
     "ipympl>=0.9.4",
 ]
+# Runtime dependencies of Cascade spike estimation (Cascade itself is a git checkout, see README);
+# pip because cascade2p/config.py imports it and uv-created environments lack it;
+# on Linux the pip TensorFlow only finds the GPU with the CUDA libraries of its and-cuda extra
+cascade = [
+    "tensorflow[and-cuda]; sys_platform == 'linux'",
+    "tensorflow; sys_platform != 'linux'",
+    "h5py",
+    "ruamel.yaml",
+    "pip",
+]
 notebooks = [
     "jupytext>=1.16.0",
 ]
@@ -82,6 +92,9 @@ filterwarnings = [
 ]
 
 [tool.uv]
+# The lock must install on the Linux GPU servers: only use versions with Linux x86_64 wheels
+# (e.g. nvidia-cudnn-cu12 9.29.0.40 first came with a Windows wheel only)
+required-environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
 # Minimum patched versions for transitive dependencies with security advisories.
 constraint-dependencies = [
     "pillow>=13.0.0",

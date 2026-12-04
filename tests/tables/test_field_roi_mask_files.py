@@ -119,3 +119,75 @@ def test_field_mask_file_names_presentation_without_choice_or_alignment(tmp_path
     assert row['mask_fit'] > 0
     assert np.array_equal(row['roi_mask'], to_igor_format(_mask()))
     assert row['roi_mask_file'] == 'ds_FieldROIs.npy' and row['roi_mask_source'] == 'numpy'
+
+
+class _PresRows:
+    def __init__(self, pres_keys):
+        self._pres_keys = pres_keys
+
+    def proj(self):
+        return self
+
+    def to_dicts(self):
+        return list(self._pres_keys)
+
+
+class _ListablePresentationTable(_PresentationTable):
+    def __and__(self, key):
+        return super().__and__(key) if 'stim' in key else _PresRows(self._pres_keys)
+
+
+class _CorrectedFakeRoiMask(_FakeRoiMask):
+    """Field in the database, its mask stored with the 'ds' presentation; corrections are in 'ROIs'."""
+    _expected_corrected_files = RoiMaskTemplate._expected_corrected_files
+    _other_field_roi_mask_files = RoiMaskTemplate._other_field_roi_mask_files
+    _remove_other_field_roi_mask_files = RoiMaskTemplate._remove_other_field_roi_mask_files
+
+    def __init__(self, tmp_path):
+        super().__init__(tmp_path)
+        self.presentation_table = _ListablePresentationTable(self.pres_keys)
+
+    def __and__(self, key):
+        return _Rows(dict(field=1, stim='ds'), 1)
+
+    def write_correction(self, idx, mask=None):
+        self.write(idx, mask)
+        roi_mask_module._write_correction_provenance(
+            self.files[idx], dict(base='b', params={}), _mask() if mask is None else mask)
+
+
+def test_outdated_correction_of_another_presentation_is_removed(tmp_path):
+    tab = _CorrectedFakeRoiMask(tmp_path)
+    tab.write_correction(2)  # current: presentation of the database mask
+    tab.write_correction(0)  # outdated: an earlier mask was stored with 'chirp'
+    assert tab._other_field_roi_mask_files(dict(field=1), dict(field=1, stim='ds'), 'ROIs', None, None) \
+        == [tab.files[0]]
+
+    reason, removed = tab._remove_other_field_roi_mask_files(dict(field=1), 'ROIs', None, None, remove=False)
+    assert 'recompute_stale' in reason and removed == [] and os.path.isfile(tab.files[0])
+
+    reason, removed = tab._remove_other_field_roi_mask_files(dict(field=1), 'ROIs', None, None, remove=True)
+    assert reason is None and removed == [tab.files[0]]
+    assert not os.path.isfile(tab.files[0]) and not os.path.isfile(tab.files[0] + '.json')
+    assert os.path.isfile(tab.files[2])
+    assert tab._find_field_roi_mask_file(tab.pres_keys, 'ROIs') == (tab.pres_keys[2], tab.files[2])
+
+
+def test_file_of_another_presentation_without_provenance_is_outdated(tmp_path):
+    tab = _CorrectedFakeRoiMask(tmp_path)
+    tab.write_correction(2)
+    tab.write(1)  # older version: no provenance file
+    reason, removed = tab._remove_other_field_roi_mask_files(dict(field=1), 'ROIs', None, None, remove=True)
+    assert reason is None and removed == [tab.files[1]] and not os.path.isfile(tab.files[1])
+
+
+def test_edited_file_of_another_presentation_is_kept(tmp_path):
+    tab = _CorrectedFakeRoiMask(tmp_path)
+    tab.write_correction(2)
+    tab.write_correction(0)
+    edited = _mask()
+    edited[0:2, 0:2] = 3  # e.g. drawn in the ROI canvas after the correction
+    tab.write(0, edited)
+    reason, removed = tab._remove_other_field_roi_mask_files(dict(field=1), 'ROIs', None, None, remove=True)
+    assert 'changed after the correction' in reason and removed == []
+    assert os.path.isfile(tab.files[0])

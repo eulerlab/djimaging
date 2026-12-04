@@ -7,7 +7,7 @@ from matplotlib import pyplot as plt
 
 from djimaging.tables.core.snippets import fetch_snippets_and_times
 from djimaging.utils.dj_storage import load_array
-from djimaging.utils.dj_utils import get_primary_key, get_ch_ids
+from djimaging.utils.dj_utils import get_primary_key, get_ch_ids, key_restriction
 from djimaging.utils import plot_utils, math_utils, trace_utils
 
 
@@ -90,8 +90,7 @@ class ResampledAveragesTemplate(dj.Computed):
         sort : bool, optional
             Whether to sort traces before plotting. Default is True.
         """
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         ch_ids = get_ch_ids(self, restriction)
 

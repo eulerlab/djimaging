@@ -101,6 +101,7 @@ def get_roi2trace(
         warnings.warn(f"Number of roi_ids {len(roi_ids_traces)} does not match traces shape {traces.shape[-1]}.")
 
     roi2trace = dict()
+    nan_roi_ids = []
 
     for i, roi_id in enumerate(roi_ids_traces):
         if roi_id not in roi_ids_subset:
@@ -123,10 +124,13 @@ def get_roi2trace(
         trace_times = fix_first_or_last_n_nan(trace_times, n=3)
 
         if np.any(~np.isfinite(trace)) or np.any(~np.isfinite(trace_times)):
-            warnings.warn(f'NaN trace or tracetime in for ROI{roi_id}.')
+            nan_roi_ids.append(int(roi_id))
             trace_valid = 0
 
         roi2trace[roi_id] = dict(trace=trace, trace_times=trace_times, trace_valid=trace_valid)
+
+    if nan_roi_ids:
+        warnings.warn(f'NaN trace or trace times for ROIs {nan_roi_ids} (stored with trace_valid=0).')
 
     return roi2trace
 

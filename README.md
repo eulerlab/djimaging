@@ -70,8 +70,9 @@ live in a folder of the Cascade repository. So use a git checkout of Cascade:
    later: older versions shift all spike probabilities by one frame
    ([issue #90](https://github.com/HelmchenLabSoftware/Cascade/issues/90)). `CascadeSpikes.populate` warns when the
    checkout is older, and stores its git commit in `CascadeSpikes.cascade_commit`.
-2. Install its runtime dependencies (`tensorflow`, `h5py`, `ruamel.yaml`) in the djimaging environment, without
-   Cascade's own pins. Recent TensorFlow versions with Keras 3 may need `tf-keras` to load the older `.h5` models.
+2. Install its runtime dependencies, without Cascade's own pins, with the `cascade` extra:
+   `uv pip install -e ".[cascade]"` (`tensorflow`, `h5py`, `ruamel.yaml`, and `pip`, which `cascade2p/config.py`
+   imports). Recent TensorFlow versions with Keras 3 may need `tf-keras` to load the older `.h5` models.
 3. Point `CascadeParams` to the checkout, e.g. `CascadeParams().add_default(model_name=..., cascade_folder='/path/to/Cascade')`
    (models are looked up in `<cascade_folder>/Pretrained_models` by default). `CascadeSpikes.populate` adds the
    folder to `sys.path` and imports `cascade2p` from there.

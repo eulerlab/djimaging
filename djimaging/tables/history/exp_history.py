@@ -338,7 +338,9 @@ class ExpHistoryFieldTemplate(dj.Computed):
         rec_names, name_infos = (self.exp_history_table.Recording & exp_key).to_arrays('rec_name', 'name_info')
         infos = {r: _preferred_name_info(n, from_raw_data) for r, n in zip(rec_names, name_infos)}
 
-        matches = exp_history_utils.match_field_recordings(infos, key, self.field_table().new_primary_keys)
+        matches = exp_history_utils.match_field_recordings(
+            infos, key, self.field_table().new_primary_keys,
+            lower_case_conds=getattr(self.field_table, 'lower_case_conds', False))
 
         self.insert1(dict(**key, n_recordings=len(matches)))
         self.Recording().insert([dict(**key, rec_name=rec_name) for rec_name in matches])

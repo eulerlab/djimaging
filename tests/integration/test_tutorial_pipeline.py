@@ -159,6 +159,10 @@ def test_tutorial_pipeline(tutorial_schema, tutorial_data_dir, dj_test_stores):
     assert not count_mismatches, f"Unexpected table counts: {count_mismatches}"
 
     assert np.all((tutorial_schema.Presentation() & experiment_key).to_arrays("trigger_valid") == 1)
+    trigger_report = tutorial_schema.Presentation().check_triggers(experiment_key, only_broken=False)
+    assert len(trigger_report) == 3
+    assert (trigger_report["issues"] == "").all(), trigger_report["details"].tolist()
+    assert len(tutorial_schema.Presentation().check_triggers(experiment_key)) == 0
     assert np.all(np.isfinite((tutorial_schema.ChirpQI() & experiment_key).to_arrays("qidx")))
     assert np.all(np.isfinite((tutorial_schema.OsDsIndexes() & experiment_key).to_arrays("ds_index")))
     assert np.all(np.isfinite((tutorial_schema.OsDsIndexes() & experiment_key).to_arrays("os_index")))

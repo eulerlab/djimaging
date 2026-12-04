@@ -145,6 +145,23 @@ def get_file_info_df(folder: str, user_dict: dict, from_raw_data: bool) -> pd.Da
     return file_info_df
 
 
+COND_NAMES = ('cond1', 'cond2', 'cond3')
+
+
+def lower_case_cond(value):
+    """Condition of a file name in lower case (None and non-strings unchanged)."""
+    return value.lower() if isinstance(value, str) else value
+
+
+def lower_case_cond_columns(file_info_df: pd.DataFrame) -> pd.DataFrame:
+    """Copy of `file_info_df` with the conditions (cond1-3) in lower case, e.g. 'C1' and 'c1' -> 'c1'."""
+    file_info_df = file_info_df.copy()
+    for name in COND_NAMES:
+        if name in file_info_df:
+            file_info_df[name] = file_info_df[name].map(lower_case_cond)
+    return file_info_df
+
+
 def print_tree(startpath: str, include_types: list | None = None,
                exclude_types: list | None = None, nmax: int = 200) -> None:
     """Print a directory tree, optionally filtering by file type.

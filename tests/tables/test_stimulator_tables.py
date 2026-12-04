@@ -21,7 +21,7 @@ def _test_definition(djclass):
     stimulator.StimulatorTemplate, stimulator.ExperimentStimulatorTemplate, stimulator.MovingBarVersionTemplate,
     stimulator.ImagingSetupTemplate, stimulator.ExperimentImagingSetupTemplate,
     stimulator.MbDirectionMapTemplate, stimulator.MbRetinalPrefDirTemplate, stimulator.MouseCamGeometryTemplate,
-    receptivefield.RfRoiOffsetTemplate])
+    stimulator.LightArtifactDelayTemplate, receptivefield.RfRoiOffsetTemplate])
 def test_definitions(djclass):
     _test_definition(djclass)
 
@@ -42,7 +42,9 @@ KNOWN_CASES = [
     # Undocumented era (stimulator assignment medium)
     ('3', 'medium', 'a574d90497d97ff9b93381f6b2eb207d', 'RGC_MovingBar', 'right', 0, 'medium', 0.),
     # Unknown md5, convention from file name
-    ('1', 'high', '31ca3c0d0ce464357ee7a7f5b57849c5', 'RGC_MovingBar_2', 'right', 0, 'medium', 0.),
+    ('1', 'high', '702ac361d58c6e2a36d366a7f5afcbe9', 'RGC_MovingBar_2', 'right', 0, 'medium', 0.),
+    # Same script as a574d904 except for the background colour
+    ('1', 'high', 'bc083a0411701c4141e7b55f6a9c898b', 'RGC_MovingBar', 'right', 0, 'high', 0.),
     # Unknown md5 and file name
     ('1', 'high', 'ffffffffffffffffffffffffffffffff', 'bar', 'right', 0, 'low', np.nan),
     # No log
@@ -160,3 +162,49 @@ def test_recording_setup_mixin():
     assert Legacy().recording_setup_kwargs(key) == dict(setup_id='1', date='2023-01-01')
     assert WithTables().recording_setup_kwargs(key) == dict(
         setup_id='1', date='2023-01-01', stimulator_delay=0.064, scan_width_um=112., npixartifact=1)
+
+
+@pytest.mark.parametrize('raw_exists', [True, False])
+def test_light_artifact_delay_make(tmp_path, monkeypatch, raw_exists):
+    """make measures the .smp file of an .h5 presentation (Raw/<name>.smp) or stores the issue if there is none."""
+    from djimaging.utils import light_artifact
+    (tmp_path / 'Pre').mkdir()
+    (tmp_path / 'Raw').mkdir()
+    h5 = tmp_path / 'Pre' / 'SMP_M1_LR_GCL0_Chirp.h5'
+    h5.touch()
+    if raw_exists:
+        (tmp_path / 'Raw' / 'M1_LR_GCL0_Chirp.smp').touch()
+    measured = []
+    monkeypatch.setattr(light_artifact, 'measure_file', lambda f: measured.append(f) or dict(
+        n_reps=5, n_reps_used=5, lat_off_ms=65., lat_on_ms=64., lat_off_range_ms=2., frame_ms=16.6, snr_off=100.,
+        reliable=True, issue=None, error=None))
+
+    class Fetch:
+        def __init__(self, value):
+            self.value = value
+
+        def __and__(self, key):
+            return self
+
+        def fetch1(self, attr):
+            return self.value
+
+    class Pres(Fetch):
+        _filepath_store = None
+
+    class Delay(stimulator.LightArtifactDelayTemplate):
+        presentation_table = Pres(str(h5))
+        stimulus_table = None
+        experiment_stimulator_table = None
+        userinfo_table = Fetch('Raw')
+
+        def insert1(self, row, **kwargs):
+            self.row = row
+
+    table = Delay()
+    table.make(dict(experimenter='A'))
+    if raw_exists:
+        assert measured == [str(tmp_path / 'Raw' / 'M1_LR_GCL0_Chirp.smp')]
+        assert table.row['lat_off_ms'] == 65. and table.row['reliable'] and table.row['raw_file'].endswith('.smp')
+    else:
+        assert measured == [] and not table.row['reliable'] and table.row['issue'] == 'no raw .smp file'

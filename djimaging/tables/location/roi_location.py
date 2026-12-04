@@ -34,6 +34,7 @@ from matplotlib import pyplot as plt
 from djimaging.tables.location.location import plot_relxy_pos, plot_relyz_pos, retinal_position_or_none
 from djimaging.utils.dj_storage import load_array
 from djimaging.utils.scanm.roi_utils import get_rel_roi_pos
+from djimaging.utils.dj_utils import key_restriction
 
 
 class RelativeRoiLocationWrtFieldTemplate(dj.Computed):
@@ -117,7 +118,7 @@ class RelativeRoiLocationWrtFieldTemplate(dj.Computed):
         self.insert1(roi_key)
 
     def plot(self, restriction=None, view='igor_local'):
-        restriction = {} if restriction is None else restriction
+        restriction = key_restriction(restriction)
         scan_type = (self.field_table & restriction).to_arrays('scan_type')
 
         if np.unique(scan_type).size != 1:
@@ -199,7 +200,7 @@ class RelativeRoiLocationTemplate(dj.Computed):
         self.insert1(roi_key)
 
     def plot(self, restriction=None, view='igor_local'):
-        restriction = {} if restriction is None else restriction
+        restriction = key_restriction(restriction)
         scan_type = (self.field_table & restriction).to_arrays('scan_type')
 
         if np.unique(scan_type).size != 1:
@@ -260,7 +261,7 @@ class RetinalRoiLocationTemplate(dj.Computed):
         self.insert1(rfl_key)
 
     def plot(self, restriction=None, key=None):
-        restriction = {} if restriction is None else restriction
+        restriction = key_restriction(restriction)
         temporal_nasal_pos_um, ventral_dorsal_pos_um = (self & restriction).to_arrays(
             "temporal_nasal_pos_um", "ventral_dorsal_pos_um")
         fig, ax = plt.subplots(1, 1, figsize=(5, 5))

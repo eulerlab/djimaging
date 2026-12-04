@@ -58,8 +58,16 @@ def compute_t_idxs(trace, times, triggertimes, ntrigger_rep, delay=0., atol=0.12
         t_idxs = [find_closest(target=tt + delay, data=times, atol=atol, as_index=True)
                   for tt in triggertimes[::ntrigger_rep]]
     else:
-        t_idxs = [find_closest_before(target=tt + delay, data=times, atol=np.inf, as_index=True)
-                  for tt in triggertimes[::ntrigger_rep]]
+        rep_starts = triggertimes[::ntrigger_rep] + delay
+        # find_closest_before maps every rep start after the trace end to the last frame. Only the last rep may
+        # start there (it is then dropped below); more such reps would give zero-length reps and 1-frame snippets.
+        n_after_end = int(np.sum(rep_starts > times[-1]))
+        if n_after_end > (1 if allow_drop_last and rep_starts.size > 1 else 0):
+            raise ValueError(
+                f"{n_after_end} of {rep_starts.size} repetitions start after the trace ends: rep starts (trigger "
+                f"times + delay={delay}) {rep_starts[0]:.2f} to {rep_starts[-1]:.2f} s, trace times "
+                f"{times[0]:.2f} to {times[-1]:.2f} s. Trigger times and trace do not match.")
+        t_idxs = [find_closest_before(target=tt, data=times, atol=np.inf, as_index=True) for tt in rep_starts]
 
     if len(t_idxs) > 1 and all_reps_same_length:
         n_frames_per_rep = int(np.median(np.diff(t_idxs)))  # Use median rep length to ignore outliers

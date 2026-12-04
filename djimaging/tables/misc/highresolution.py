@@ -15,12 +15,14 @@ class HighRes(misc.HighResTemplate):
     class StackAverages(misc.HighResTemplate.StackAverages):
         pass
 """
+import os
 import warnings
 from abc import abstractmethod
 from copy import deepcopy
 
 import datajoint as dj
 import numpy as np
+import pandas as pd
 
 from djimaging.utils.dj_storage import load_array, relative_store_path
 from djimaging.utils.dj_utils import get_primary_key
@@ -146,6 +148,9 @@ class HighResTemplate(RecordingSetupMixin, dj.Computed):
         if len(file_info_df) == 0 and (not from_raw_data) and self._fallback_to_raw:
             file_info_df = self.field_table().load_exp_file_info_df(field_key, filter_kind='hr', from_raw_data=True)
 
+        if len(file_info_df) == 0:  # No highres file (may have no columns, e.g. if there is no raw data folder)
+            return pd.DataFrame(columns=['filepath'] + list(self.new_primary_keys))
+
         for new_key in self.field_table().new_primary_keys:
             file_info_df = file_info_df[file_info_df[new_key] == field_key[new_key]]
 
@@ -207,7 +212,30 @@ class HighResTemplate(RecordingSetupMixin, dj.Computed):
                 if verboselvl >= 0:
                     warnings.warn(f"More than one highres file found for {pres_key}. Using the first one.")
             filepath = pres_df.iloc[0].filepath
-            self._add_entry(pres_key, filepath=filepath, setup_kwargs=setup_kwargs)
+            try:
+                self._add_entry(pres_key, filepath=filepath, setup_kwargs=setup_kwargs)
+            except OSError as e:  # e.g. corrupt .h5 file: use the .smp file of the same recording if there is one
+                raw_filepath = self._raw_file_of(key, filepath) if self._fallback_to_raw else None
+                if raw_filepath is None:
+                    raise
+                warnings.warn(f"Cannot read highres file {filepath} ({e}). Using {raw_filepath} instead.")
+                self._add_entry(pres_key, filepath=raw_filepath, setup_kwargs=setup_kwargs)
+
+    def _raw_file_of(self, field_key: dict, filepath: str) -> str | None:
+        """The .smp file of the same recording as the .h5 file `filepath` (`SMP_<name>.h5` <-> `<name>.smp`).
+
+        Returns None if `filepath` is not an .h5 file or there is no such .smp file among the raw highres files.
+        """
+        name, ext = os.path.splitext(os.path.basename(str(filepath)))
+        if ext.lower() != '.h5':
+            return None
+        name = name[4:] if name.lower().startswith('smp_') else name
+        raw_df = self.field_table().load_exp_file_info_df(field_key, filter_kind='hr', from_raw_data=True)
+        for raw_filepath in (raw_df['filepath'] if 'filepath' in raw_df else []):
+            raw_name, raw_ext = os.path.splitext(os.path.basename(str(raw_filepath)))
+            if raw_ext.lower() == '.smp' and raw_name.lower() == name.lower():
+                return str(raw_filepath)
+        return None
 
     def _add_entry(self, key: dict, filepath: str, setup_kwargs: dict) -> None:
         """Load data, create key and insert entry.

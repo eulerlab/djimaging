@@ -131,6 +131,24 @@ def test_compute_t_idxs_pad_trace_uses_sample_before_trigger():
     assert not dropped
 
 
+def test_compute_t_idxs_pad_trace_drops_single_rep_after_trace_end():
+    trace, times = _ramp(duration=6.)
+    t_idxs, n_frames, dropped = snippet_utils.compute_t_idxs(
+        trace, times, np.array([0., 2., 4., 6.5]), ntrigger_rep=1, pad_trace=True)
+    assert list(t_idxs) == [0, 20, 40]
+    assert n_frames == 21
+    assert dropped
+
+
+def test_compute_t_idxs_pad_trace_raises_if_reps_start_after_trace_end():
+    # Previously all rep starts mapped to the last frame -> 1-frame snippets
+    trace, times = _ramp(duration=6.)
+    with pytest.raises(ValueError, match='start after the trace ends'):
+        snippet_utils.compute_t_idxs(trace, times, np.array([0., 7., 9., 11.]), ntrigger_rep=1, pad_trace=True)
+    with pytest.raises(ValueError, match='start after the trace ends'):
+        snippet_utils.compute_t_idxs(trace, times, np.array([7.]), ntrigger_rep=1, pad_trace=True)
+
+
 def test_compute_t_idxs_non_integer_sampling_rate():
     dt = 1. / 7.8125  # 0.128 s, typical 64x64 scan
     n = 100

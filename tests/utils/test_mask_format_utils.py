@@ -5,7 +5,7 @@ import pytest
 
 from djimaging.utils.mask_format_utils import (
     as_igor_format, as_python_format, assert_igor_format, is_igor_format, is_python_format, to_igor_format,
-    to_python_format,
+    to_python_format, repair_igor_format,
 )
 
 
@@ -63,6 +63,24 @@ def test_to_python_format_replaces_11_by_background():
     igor = _igor_mask()
     igor[1, 1] = 11
     np.testing.assert_array_equal(to_python_format(igor), _python_mask())
+
+
+def test_repair_igor_format_sets_stray_values_to_background():
+    igor = _igor_mask()
+    igor[1, 1] = 11
+    igor[1, 2] = 7
+    with pytest.warns(UserWarning, match='2 pixels'):
+        repaired = repair_igor_format(igor, name='x.h5')
+    np.testing.assert_array_equal(repaired, _igor_mask())
+    assert igor[1, 1] == 11  # input unchanged
+
+
+def test_repair_igor_format_leaves_other_masks_alone():
+    py, igor = _python_mask(), _igor_mask()
+    assert repair_igor_format(py) is py  # python format: positive values are ROIs
+    assert repair_igor_format(igor) is igor
+    no_background = np.array([[2, -1]])  # no background 1: not recognisably Igor, not repaired
+    assert repair_igor_format(no_background) is no_background
 
 
 def test_to_python_format_background_zero():

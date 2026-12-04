@@ -26,7 +26,7 @@ import numpy as np
 from djimaging.tables.stimulator.mb_direction import fetch_stim_log
 from djimaging.utils.stimulator import (
     QDSPY_EXPORT_ARRAY_TO_SCREEN, array_to_field, array_to_field_matrix, combine_confidence, join_reasons,
-    mc_confidence, mc_version_from_params)
+    mc_confidence, mc_version_from_params, summarize_reasons)
 
 
 class MouseCamGeometryTemplate(dj.Computed):
@@ -92,6 +92,14 @@ class MouseCamGeometryTemplate(dj.Computed):
                 QDSPY_EXPORT_ARRAY_TO_SCREEN, geometry['screen_x_axis'], geometry['screen_y_axis']),
             confidence=combine_confidence(geometry['confidence'], version_conf),
             reason=join_reasons(geometry['reason'], log_reason if stim_log is None else '', version_reason)[:1023]))
+
+    def report(self, detailed: bool = False):
+        """Number of presentations per MouseCam version, confidence and reason (without the date unless `detailed`)."""
+        df = self.proj('mc_version', 'confidence', 'reason').to_pandas().reset_index()
+        if len(df) == 0:
+            return df
+        df = df.fillna({'mc_version': 'unknown'})
+        return summarize_reasons(df, ['mc_version', 'confidence'], 'n_presentations', detailed=detailed)
 
     def to_field(self, key: dict, movie: np.ndarray) -> np.ndarray:
         """Reorient a QDSpy export movie (time, rows, cols) or (time, rows, cols, colors) to the field frame."""

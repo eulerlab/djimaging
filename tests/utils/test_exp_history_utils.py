@@ -237,6 +237,24 @@ def test_link_smp_h5_ambiguous_time_stamp_and_duplicate_names():
     recs = ehu.link_smp_h5(smps, h5s)
     assert sorted(r.rec_name for r in recs) == ['Extra/a', 'Raw/a', 'x', 'y']
     assert all(r.link_method == 'none' for r in recs)
+    assert all(r.name_issue is None for r in recs)
+
+
+def test_link_smp_h5_duplicate_names_in_same_folder():
+    """An unlinked copy of the .h5 file in the Raw folder and the same .h5 file in Pre: names clash even with the
+    folder; they are named by their files and the issue is noted (formerly a ValueError for the whole experiment)."""
+    smps = [_file('/e/Raw/M1_LR_GCL1_chirp.smp', time_stamp='1-1-1-1'),
+            _file('/e/Raw/M1_LR_GCL1_MB.smp', time_stamp='4-4-4-4')]
+    h5s = [_file('/e/Raw/SMP_M1_LR_GCL1_chirp.h5', time_stamp='2-2-2-2'),
+           _file('/e/Pre/SMP_M1_LR_GCL1_chirp.h5', time_stamp='3-3-3-3'),
+           _file('/e/Pre/SMP_M1_LR_GCL1_MB.h5', time_stamp='4-4-4-4')]
+    recs = {r.rec_name: r for r in ehu.link_smp_h5(smps, h5s)}
+    assert sorted(recs) == ['M1_LR_GCL1_MB', 'Pre/M1_LR_GCL1_chirp', 'Raw/M1_LR_GCL1_chirp.smp',
+                            'Raw/SMP_M1_LR_GCL1_chirp.h5']
+    assert recs['M1_LR_GCL1_MB'].source == 'smp+h5'
+    assert recs['Pre/M1_LR_GCL1_chirp'].name_issue is None
+    for name in ('Raw/M1_LR_GCL1_chirp.smp', 'Raw/SMP_M1_LR_GCL1_chirp.h5'):
+        assert recs[name].name_issue == 'duplicate recording name Raw/M1_LR_GCL1_chirp, named by its file instead'
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -272,6 +290,10 @@ def test_match_field_recordings():
            ['mb_no_region']
     assert ehu.match_field_recordings(infos, dict(field='GCL0', region='LR', cond1='control'),
                                       ['field', 'region', 'cond1']) == ['hr']
+    assert ehu.match_field_recordings(infos, dict(field='GCL0', region='LR', cond1='c1'),
+                                      ['field', 'region', 'cond1']) == []
+    assert ehu.match_field_recordings(infos, dict(field='GCL0', region='LR', cond1='c1'),
+                                      ['field', 'region', 'cond1'], lower_case_conds=True) == ['chirp']
 
 
 # ----------------------------------------------------------------------------------------------------------------------

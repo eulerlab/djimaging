@@ -162,6 +162,28 @@ def get_primary_key(table: dj.Table, key: dict | None = None) -> dict:
     return key
 
 
+def key_restriction(restriction: Any = None) -> Any:
+    """Return a restriction that matches on the primary key only, for `plot(restriction)` methods.
+
+    A query expression used as restriction matches on all shared attributes, also on secondary ones such as
+    `confidence`; DataJoint 2 refuses that (secondary attributes have no lineage). Query expressions are
+    therefore reduced to their primary key (`.proj()`), also inside lists (OR) and `dj.AndList`s.
+    None becomes {} (no restriction); dicts, strings and other restrictions are returned unchanged.
+    """
+    if restriction is None:
+        return dict()
+    if isinstance(restriction, dj.expression.QueryExpression):
+        return restriction.proj()
+    if isinstance(restriction, (list, tuple)):
+        return type(restriction)(key_restriction(r) for r in restriction)
+    return restriction
+
+
+def has_restriction_title(restriction: Any) -> bool:
+    """Whether a plot restriction is worth showing as figure title (not empty, not a query expression)."""
+    return not isinstance(restriction, dj.expression.QueryExpression) and len(restriction) > 0
+
+
 def get_ch_ids(table: dj.Table, restriction: dict | None = None) -> list:
     """Return the channel ids of the entries matching the restriction, for plotting one panel per channel.
 
@@ -170,7 +192,7 @@ def get_ch_ids(table: dj.Table, restriction: dict | None = None) -> list:
     """
     if 'ch_id' not in table.primary_key:
         return [None]
-    ch_ids = [int(ch_id) for ch_id in np.unique((table & (restriction or dict())).to_arrays('ch_id'))]
+    ch_ids = [int(ch_id) for ch_id in np.unique((table & key_restriction(restriction)).to_arrays('ch_id'))]
     if len(ch_ids) == 0:
         raise ValueError(f"No entries found for {restriction}")
     return ch_ids
