@@ -27,6 +27,7 @@ class CascadeSpikes(spike_estimation.CascadeSpikesTemplate):
     cascade_params_table = CascadeParams
 """
 
+import gc
 import importlib
 import inspect
 import re
@@ -299,6 +300,7 @@ class CascadeSpikesTemplate(dj.Computed):
                     assert os.path.isdir(cascade_folder)
                     print(f'Adding {cascade_folder} to sys.path')
                     sys.path.insert(0, cascade_folder)
+                enable_tensorflow_memory_growth()
                 try:
                     from cascade2p import checks, cascade
                 except ImportError as e:
@@ -337,12 +339,17 @@ class CascadeSpikesTemplate(dj.Computed):
         model_name = (self.cascade_params_table & key).fetch1('model_name')
         pp_traces = np.stack(pp_traces) if len(pp_traces) > 1 else np.asarray(pp_traces)
 
-        with suppress_output(condition=verboselvl == 0):
-            spike_probs = cascade.predict(
-                model_name, pp_traces,
-                verbosity=verboselvl,
-                model_folder=cascade_models_path,
-            )
+        try:
+            with suppress_output(condition=verboselvl == 0):
+                spike_probs = cascade.predict(
+                    model_name, pp_traces,
+                    verbosity=verboselvl,
+                    model_folder=cascade_models_path,
+                )
+        finally:
+            # cascade.predict loads its models anew for every call; without clearing the Keras session they pile up
+            # on the GPU until it runs out of memory
+            clear_keras_session()
 
         spike_probs = spike_probs.astype(np.float32, copy=False)
         self.insert(
@@ -396,6 +403,32 @@ def get_cascade_commit(cascade_folder) -> str | None:
         return None
     commit = res.stdout.strip()
     return commit if res.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', commit) else None
+
+
+def enable_tensorflow_memory_growth():
+    """Let TensorFlow allocate GPU memory as needed instead of reserving almost all of it at start-up.
+
+    Only possible before TensorFlow has initialized the GPUs; afterward the setting is left as it is.
+    """
+    try:
+        import tensorflow as tf
+    except ImportError:
+        return
+    for gpu in tf.config.list_physical_devices('GPU'):
+        try:
+            tf.config.experimental.set_memory_growth(gpu, True)
+        except RuntimeError:  # GPUs already initialized in this process
+            pass
+
+
+def clear_keras_session():
+    """Free the Keras models and graph state that Cascade's predict leaves behind, then collect garbage."""
+    try:
+        import tensorflow as tf
+        tf.keras.backend.clear_session()
+    except (ImportError, AttributeError):
+        pass
+    gc.collect()
 
 
 def cascade_has_off_by_one_bug() -> bool | None:
