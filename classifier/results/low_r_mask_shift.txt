@@ -1,0 +1,4 @@
+  tr = stack[msk].mean(0)
+  ret = um.true_divide(
+22 Q6_Chirps.smp n 40 best [(-inf, 'id', -6, -6), (-inf, 'id', -6, -4), (-inf, 'id', -6, -2), (-inf, 'id', -6, 0)] id/0/0: [-inf, -inf, -inf, -inf, -inf, -inf, -inf, -inf]
+25 Q1_Chirps.smp n 40 best [(np.float64(0.164), 'id', 0, 0), (np.float64(0.128), 'id', 0, -2), (np.float64(0.126), 'id', 0, 2), (np.float64(0.125), 'id', 2, 0)] id/0/0: [np.float64(0.164), np.float64(0.043), np.float64(0.037), np.float64(0.029), np.float64(0.026), np.float64(0.019), np.float64(0.018), np.float64(0.006)]
