@@ -47,9 +47,11 @@ cellviz = [
     "ipympl>=0.9.4",
 ]
 # Runtime dependencies of Cascade spike estimation (Cascade itself is a git checkout, see README);
-# pip because cascade2p/config.py imports it and uv-created environments lack it
+# pip because cascade2p/config.py imports it and uv-created environments lack it;
+# on Linux the pip TensorFlow only finds the GPU with the CUDA libraries of its and-cuda extra
 cascade = [
-    "tensorflow",
+    "tensorflow[and-cuda]; sys_platform == 'linux'",
+    "tensorflow; sys_platform != 'linux'",
     "h5py",
     "ruamel.yaml",
     "pip",
