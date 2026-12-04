@@ -439,13 +439,18 @@ class RfGlmQualityDictTemplate(dj.Computed):
             mse_test=quality_dict.get('mse_test', np.nan),
         ))
 
-    def plot(self, *restrictions) -> None:
+    def plot(self, *restrictions):
         """Fetch quality metrics as a DataFrame (no plot produced).
 
         Parameters
         ----------
         *restrictions : dict
-            Optional DataJoint restrictions to apply before fetching.
+            Optional DataJoint restrictions, all applied (AND) before fetching.
+
+        Returns
+        -------
+        pd.DataFrame
+            Quality metrics of the matching entries.
         """
         return (self & dj.AndList(key_restriction(list(restrictions)))).to_pandas()
 
