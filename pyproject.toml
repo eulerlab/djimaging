@@ -92,6 +92,9 @@ filterwarnings = [
 ]
 
 [tool.uv]
+# The lock must install on the Linux GPU servers: only use versions with Linux x86_64 wheels
+# (e.g. nvidia-cudnn-cu12 9.29.0.40 first came with a Windows wheel only)
+required-environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
 # Minimum patched versions for transitive dependencies with security advisories.
 constraint-dependencies = [
     "pillow>=13.0.0",
