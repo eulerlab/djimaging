@@ -44,7 +44,7 @@ from matplotlib import pyplot as plt
 from djimaging.utils import math_utils, plot_utils, trace_utils, filter_utils
 from djimaging.utils.dj_storage import load_array
 
-from djimaging.utils.dj_utils import get_primary_key, suppress_output
+from djimaging.utils.dj_utils import get_primary_key, suppress_output, key_restriction, has_restriction_title
 
 from djimaging.tables.core.preprocesstraces import detrend_trace, drop_left_and_right
 from djimaging.utils.plot_utils import plot_trace_and_trigger
@@ -190,15 +190,14 @@ class CascadeTracesTemplate(dj.Computed):
         plt.show()
 
     def plot(self, restriction=None, sort=True):
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         cascade_traces = (self & restriction).to_arrays("pp_trace")
         cascade_traces = math_utils.padded_vstack(cascade_traces, cval=np.nan)
         n = cascade_traces.shape[0]
 
         fig, ax = plt.subplots(1, 1, figsize=(10, 1 + np.minimum(n * 0.1, 10)))
-        if len(restriction) > 0:
+        if has_restriction_title(restriction):
             plot_utils.set_long_title(fig=fig, title=restriction)
 
         sort_idxs = trace_utils.argsort_traces(cascade_traces, ignore_nan=True) if sort else np.arange(n)
@@ -370,15 +369,14 @@ class CascadeSpikesTemplate(dj.Computed):
         plt.show()
 
     def plot(self, restriction=None, sort=True):
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         spike_prob = (self & restriction).to_arrays("spike_prob")
         spike_prob = math_utils.padded_vstack(spike_prob, cval=np.nan)
         n = spike_prob.shape[0]
 
         fig, ax = plt.subplots(1, 1, figsize=(10, 1 + np.minimum(n * 0.1, 10)))
-        if len(restriction) > 0:
+        if has_restriction_title(restriction):
             plot_utils.set_long_title(fig=fig, title=restriction)
 
         sort_idxs = trace_utils.argsort_traces(spike_prob, ignore_nan=True) if sort else np.arange(n)

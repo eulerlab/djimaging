@@ -13,7 +13,7 @@ from djimaging.utils.scanm.traces_and_triggers_utils import (
 from djimaging.utils.scanm.read_h5_utils import load_roi2trace
 from djimaging.utils import plot_utils, math_utils, trace_utils
 from djimaging.utils.dj_storage import load_array, local_path
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction, has_restriction_title
 from djimaging.utils.plot_utils import plot_trace_and_trigger
 
 
@@ -340,8 +340,7 @@ class TracesTemplate(dj.Computed):
                 is None (all entries).
             sort: Whether to sort traces before plotting. Default is True.
         """
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         ch_ids = self._get_ch_ids(restriction)
         n_chs = len(ch_ids)
@@ -365,7 +364,7 @@ class TracesTemplate(dj.Computed):
 
         fig, axs = plt.subplots(1, n_chs, figsize=(10, 1 + np.minimum(n * 0.1, 10)),
                                 squeeze=False, sharey=True)
-        if len(restriction) > 0:
+        if has_restriction_title(restriction):
             plot_utils.set_long_title(fig=fig, title=restriction)
 
         for i, ax in enumerate(axs.flat):

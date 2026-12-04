@@ -19,7 +19,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from djimaging.utils.dj_storage import load_array
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction
 from djimaging.utils.trace_utils import get_mean_dt
 
 
@@ -110,8 +110,7 @@ class SineSpotFeaturesTemplate(dj.Computed):
         plt.show()
 
     def plot(self, restriction=None):
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         response_spot_small = (self & restriction).to_arrays("response_spot_small")
         response_spot_large = (self & restriction).to_arrays("response_spot_large")

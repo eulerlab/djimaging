@@ -48,6 +48,7 @@ from djimaging.tables.receptivefield import FitGauss2DRFTemplate, FitDoG2DRFTemp
 from djimaging.utils.dj_storage import load_array
 from djimaging.utils.receptive_fields.srf_contour_utils import compute_cntr_center
 from djimaging.utils.stimulator import array_to_field_matrix, ellipse_to_frame
+from djimaging.utils.dj_utils import key_restriction
 
 # Map from the field frame (XCoord, YCoord) to the plot frame of plot_field (x = YCoord, y = -XCoord)
 _FIELD_TO_PLOT = np.array([[0, 1], [-1, 0]])
@@ -394,8 +395,7 @@ class RfRoiOffsetTemplate(dj.Computed):
         """
         import seaborn as sns
 
-        if restriction is None:
-            restriction = {}
+        restriction = key_restriction(restriction)
 
         df = (self * self.roi_pos_wrt_field_tab() & restriction).proj(
             'relx_wrt_field', 'rely_wrt_field', 'relx_rf_roi_um', 'rely_rf_roi_um').to_pandas()

@@ -75,7 +75,7 @@ from tqdm.auto import tqdm
 
 from djimaging.tables.receptivefield.fast_sta import FastStaParamsTemplate, FastStaTemplate
 from djimaging.utils.dj_storage import load_array
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction
 from djimaging.utils.receptive_fields.glm_utils import ReceptiveFieldGLM, fit_receptive_field_glm, \
     fit_receptive_field_glms, plot_rf_summary, quality_test
 
@@ -447,7 +447,7 @@ class RfGlmQualityDictTemplate(dj.Computed):
         *restrictions : dict
             Optional DataJoint restrictions to apply before fetching.
         """
-        df_q = (self & restrictions).to_pandas()
+        return (self & dj.AndList(key_restriction(list(restrictions)))).to_pandas()
 
 
 class RfGlmQualityParamsTemplate(dj.Lookup):

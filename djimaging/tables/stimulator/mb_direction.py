@@ -37,6 +37,7 @@ from abc import abstractmethod
 import datajoint as dj
 import numpy as np
 
+from djimaging.utils.dj_utils import key_restriction
 from djimaging.utils.stimulator import (
     DEFAULT_MB_VERSIONS, combine_confidence, join_reasons, infer_mb_convention, map_mb_directions, retina_status,
     map_pref_dir, cardinal, angle_rel_optic_disc, summarize_reasons)
@@ -263,7 +264,7 @@ class MbRetinalPrefDirTemplate(dj.Computed):
     def plot(self, restriction=None, ds_pvalue_thresh: float = 0.05):
         """Histogram of retinal preferred directions of direction selective ROIs."""
         from matplotlib import pyplot as plt
-        restriction = {} if restriction is None else restriction
+        restriction = key_restriction(restriction)
         rel = (self * self.osds_table.proj('ds_pvalue') & restriction & f'ds_pvalue<{ds_pvalue_thresh}'
                & 'pref_dir_retinal_deg IS NOT NULL')
         angles = rel.to_arrays('pref_dir_retinal_deg')

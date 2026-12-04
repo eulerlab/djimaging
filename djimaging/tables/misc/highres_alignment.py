@@ -25,7 +25,7 @@ import datajoint as dj
 import numpy as np
 
 from djimaging.utils.dj_storage import load_array
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction
 
 
 def _none_if_nan(x) -> float | None:
@@ -201,7 +201,7 @@ class HighResAlignmentTemplate(dj.Computed):
     def plot(self, restriction: dict | None = None) -> None:
         """Distributions of shift, match and approximate z offset."""
         from matplotlib import pyplot as plt
-        restriction = dict() if restriction is None else restriction
+        restriction = key_restriction(restriction)
         sx, sy, m0, m1, dz = (self & restriction).to_arrays('shift_x', 'shift_y', 'match_ch0', 'match_ch1',
                                                              'dz_um_approx')
         fig, axs = plt.subplots(1, 3, figsize=(12, 3.5))
