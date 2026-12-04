@@ -301,8 +301,9 @@ class CascadeSpikesTemplate(dj.Computed):
                     sys.path.insert(0, cascade_folder)
                 try:
                     from cascade2p import checks, cascade
-                except ImportError:
-                    raise ImportError(f'Failed to import cascade from folder {cascade_folder}')
+                except ImportError as e:
+                    raise ImportError(f'Failed to import cascade from folder {cascade_folder}: {e!r}. '
+                                      f'Are its dependencies installed (extra "cascade")?') from e
                 checks.check_packages()
                 cascade_commit = get_cascade_commit(cascade_folder)
                 if cascade_has_off_by_one_bug() is True:

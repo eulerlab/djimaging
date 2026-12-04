@@ -46,6 +46,14 @@ cellviz = [
     "imageio-ffmpeg>=0.5.1",
     "ipympl>=0.9.4",
 ]
+# Runtime dependencies of Cascade spike estimation (Cascade itself is a git checkout, see README);
+# pip because cascade2p/config.py imports it and uv-created environments lack it
+cascade = [
+    "tensorflow",
+    "h5py",
+    "ruamel.yaml",
+    "pip",
+]
 notebooks = [
     "jupytext>=1.16.0",
 ]

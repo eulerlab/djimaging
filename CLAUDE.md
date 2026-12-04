@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-uv pip install -e .                  # install editable; extras: ".[autorois]", ".[rf]", ".[dev]"
+uv pip install -e .                  # install editable; extras: ".[autorois]", ".[rf]", ".[cascade]", ".[dev]"
 uv run pytest -v tests --ignore=tests/integration       # unit tests (what the python-app CI runs; also runs flake8)
 uv run pytest tests/utils/test_x.py::test_name          # single test
 DJIMAGING_TEST_DATA=X:/Data/DataJointTestData uv run pytest tests --ignore=tests/integration
