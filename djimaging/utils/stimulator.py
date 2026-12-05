@@ -44,8 +44,8 @@ _AXIS_VECTORS = {'+x': (1, 0), '-x': (-1, 0), '+y': (0, 1), '-y': (0, -1)}
 #   setup 1: screen +x -> +XCoord, screen +y -> -YCoord
 #   setup 3: screen +x -> -XCoord, screen +y -> -YCoord
 # The same transforms are what the setup 1 and setup 3 branches of the former RfRoiOffset implemented.
-# No change of these transforms is known before 2022, but it is not documented: experiments outside the documented
-# period get 'medium' confidence. Setup 2 is assumed to be like setup 1 (not documented).
+# Outside the documented period the transforms are assumed unchanged ('medium' confidence), except for the measured
+# periods in _STIMULATOR_GEOMETRY_PERIODS. Setup 2 is assumed to be like setup 1 (not documented).
 _DOC_SOURCE = 'QDSpy-stimuli-Documentation/README.md (Orientation, Color mapping)'
 _DELAY_SOURCE = 'delay: djimaging/utils/scanm/stimulator_delay.csv'
 _STIMULATOR_GEOMETRIES = {
@@ -59,6 +59,26 @@ _STIMULATOR_GEOMETRIES = {
     '3': dict(projection='QDSpy stimulator of setup 3, projected through the objective/condenser into the chamber',
               documented_from='2022-01-01', documented_to='2026-05-31', screen_x_axis='-x', screen_y_axis='-y',
               color_map='R:UV, G:green, B:none', confidence='high', source=_DOC_SOURCE),
+}
+
+# Geometry of single stimulator periods (setupid, valid_from as in stimulator_delay.csv) that differs from
+# _STIMULATOR_GEOMETRIES. Measured, not documented, hence 'medium' confidence.
+# Setup 3 until 2016-11-13 (QDS2; the stimulator changed on 2016-11-14, see stimulator_delay.csv): screen x is
+# mirrored relative to later setup 3, i.e. as on setup 1. Measured from the RF centers vs ROI positions of
+# Franke_Baden16 (Baden et al. 2016; 2013-03 to 2014-11, 1127 ROIs with rf_qidx > 0.55): with '-x' the RF position
+# anti-correlates with the ROI position along XCoord on every recording day (pooled cc_x = -0.70, cc_y = +0.70),
+# with '+x' cc_x = +0.70 and the mean RF-ROI offset stays small (-2, -6 um). The stimulus array is not the cause:
+# BWNoise_official.txt of the QDS2 script NoiseGC.py (U:/User/Franke/Stimuli/Fingerprint_stimuli) equals the standard
+# noise array (noise.h5) frame by frame, and NoiseGC.py places the boxes as QDSpy Noise_RGC.py does. Whether QDS2
+# (screen convention) or the setup 3 optics caused the mirror is unknown. Setup 3 '-x' is confirmed by RF-ROI
+# positions from 2018-12 on; 2016-11-14 to 2018-11 is not checked.
+_STIMULATOR_GEOMETRY_PERIODS = {
+    ('3', '2000-01-01'): dict(
+        projection='Stimulator of setup 3 before 2016-11-14 (QDS2), projected through the objective/condenser into '
+                   'the chamber',
+        documented_from=None, documented_to=None, screen_x_axis='+x', screen_y_axis='-y', confidence='medium',
+        source='Measured, not documented: RF vs ROI positions of Franke_Baden16 (2013-2014) give screen x mirrored '
+               'relative to later setup 3 (djimaging.utils.stimulator, _STIMULATOR_GEOMETRY_PERIODS)'),
 }
 
 
@@ -88,10 +108,16 @@ def stimulator_delay_periods(file: str | None = None) -> dict[str, list[tuple[st
 
 
 def _default_stimulators() -> tuple[dict, ...]:
-    """One stimulator per setup and period of constant stimulator delay, with the documented geometry."""
+    """One stimulator per setup and period of constant stimulator delay, with the documented geometry (or the measured
+    one of `_STIMULATOR_GEOMETRY_PERIODS`)."""
     rows = []
-    for setupid, geometry in _STIMULATOR_GEOMETRIES.items():
-        for valid_from, valid_to, delay_ms in stimulator_delay_periods()[setupid]:
+    periods = stimulator_delay_periods()
+    unknown = set(_STIMULATOR_GEOMETRY_PERIODS) - {(s, p[0]) for s in periods for p in periods[s]}
+    if unknown:
+        raise ValueError(f"_STIMULATOR_GEOMETRY_PERIODS has periods without a stimulator_delay.csv row: {unknown}")
+    for setupid, setup_geometry in _STIMULATOR_GEOMETRIES.items():
+        for valid_from, valid_to, delay_ms in periods[setupid]:
+            geometry = {**setup_geometry, **_STIMULATOR_GEOMETRY_PERIODS.get((setupid, valid_from), {})}
             rows.append(dict(
                 stimulator_id=f'setup{setupid}_{valid_from}', setupid=setupid, valid_from=valid_from,
                 valid_to=valid_to, offset_relx_um=0., offset_rely_um=0., um_per_px=None,

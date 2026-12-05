@@ -295,3 +295,17 @@ def test_summarize_reasons():
     assert row['reason'].startswith('outside the documented period')
     detailed = st.summarize_reasons(df, ['stimulator_id', 'confidence'], 'n_experiments', detailed=True)
     assert len(detailed) == 3 and sorted(detailed['n_experiments']) == [1, 1, 2]
+
+
+@pytest.mark.parametrize('setupid,date,x_axis,conf', [
+    ('3', '2014-05-05', '+x', 'medium'),  # QDS2 era, measured from Franke_Baden16 RF-ROI positions
+    ('3', '2016-11-13', '+x', 'medium'),
+    ('3', '2016-11-14', '-x', 'medium'),  # after the stimulator change, assumed as documented
+    ('3', '2023-06-01', '-x', 'high'),
+])
+def test_default_stimulators_setup3_period_geometry(setupid, date, x_axis, conf):
+    stim_id, confidence, reason = st.assign_stimulator(setupid, date, st.DEFAULT_STIMULATORS)
+    row = next(r for r in st.DEFAULT_STIMULATORS if r['stimulator_id'] == stim_id)
+    assert row['screen_x_axis'] == x_axis
+    assert row['screen_y_axis'] == '-y'
+    assert confidence == conf
