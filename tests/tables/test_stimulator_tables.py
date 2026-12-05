@@ -21,7 +21,8 @@ def _test_definition(djclass):
     stimulator.StimulatorTemplate, stimulator.ExperimentStimulatorTemplate, stimulator.MovingBarVersionTemplate,
     stimulator.ImagingSetupTemplate, stimulator.ExperimentImagingSetupTemplate,
     stimulator.MbDirectionMapTemplate, stimulator.MbRetinalPrefDirTemplate, stimulator.MouseCamGeometryTemplate,
-    stimulator.LightArtifactDelayTemplate, receptivefield.RfRoiOffsetTemplate])
+    stimulator.LightArtifactDelayTemplate, receptivefield.RfRoiOffsetTemplate, stimulator.NoiseStimOffsetTemplate,
+    stimulator.MbStimOffsetTemplate])
 def test_definitions(djclass):
     _test_definition(djclass)
 

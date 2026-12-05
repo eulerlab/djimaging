@@ -178,6 +178,7 @@ Instead of copying a fixed schema, <code>make_project.py</code> assembles the sc
 | `mouse_cam`  | MouseCamGeometry                                                                        | `stimulator` |
 | `mb_direction` | MovingBarVersion, MbDirectionMap, MbRetinalPrefDir                                   | `basic`, `stimulator` |
 | `rf_offset`  | RelativeRoiLocationWrtField, RfOffset, RfRoiOffset                                      | `location`, `rf_sta`, `stimulator` |
+| `stim_offset` | NoiseStimOffset, MbStimOffset (stimulus center offset from noise / moving bar RFs; logging only) | `rf_offset`, `mb_direction` |
 | `cellviz`    | no tables: notebook with the CellViz viewer (see [CellViz](#cellviz-inspect-recordings)) | `core`   |
 
 The `classifier` block reads the moving bar features of the RGC classifier (time component and DS p-value) from
