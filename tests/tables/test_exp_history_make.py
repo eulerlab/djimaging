@@ -520,7 +520,6 @@ def test_stim_log_make_across_midnight():
     assert _assigned(fake)[2] == ('recording', 'GCL0_noise', 0.)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: make drops the date (seconds_of_day), sessions over midnight break")
 def test_stim_log_make_session_window_over_midnight():
     """Recordings 23:52 - 00:04: a stimulus at 02:00 is far from the session (not in a window spanning the day)."""
     recs, stims = _session(t0=dt.datetime(2026, 8, 5, 23, 52), qdspy_shift_s=0.)
@@ -531,7 +530,6 @@ def test_stim_log_make_session_window_over_midnight():
     assert fake.inserted[0]['n_outside'] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: make drops the date (seconds_of_day), sessions over midnight break")
 def test_stim_log_make_stimulus_crosses_midnight_in_recording():
     """A stimulus that starts after midnight inside a recording that started before midnight."""
     t0 = dt.datetime(2026, 8, 5, 23, 50)
@@ -547,7 +545,6 @@ def test_stim_log_make_stimulus_crosses_midnight_in_recording():
     assert _assigned(fake)[3] == ('recording', 'GCL0_long', 60.)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: make drops the date (seconds_of_day), sessions over midnight break")
 def test_stim_log_make_clocks_on_different_sides_of_midnight():
     """ScanM clock after midnight, QDSpy clock 60 s behind (still before midnight)."""
     t0 = dt.datetime(2026, 8, 6, 0, 0, 30)

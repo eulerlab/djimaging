@@ -439,12 +439,19 @@ class ExpHistoryStimLogTemplate(dj.Computed):
             aliases = dict(zip(stim_names, stim_aliases))
             stimuli = list(zip(stim_names, stim_hashes, stim_dicts))
 
+        recs_by_sib = {tuple(sib[k] for k in pk): (self.exp_history_table.Recording & sib & 'rec_start IS NOT NULL').proj(
+            'rec_start', 'rec_dur_s', 'kind', 'stim_token').to_dicts(order_by='rec_start')
+            for sib in self._shared_log_experiments(key)}
+        first_start = min((r['rec_start'] for recs in recs_by_sib.values() for r in recs), default=None)
+        ref_s = exp_history_utils.seconds_of_day(first_start) if first_start is not None else 0.
+
+        def seconds(t):
+            # Seconds of the day within 12 h of the first recording start: sessions may run over midnight
+            return ref_s + (exp_history_utils.seconds_of_day(t) - ref_s + 43200.) % 86400. - 43200.
+
         recs_by_exp, own_recs = {}, []
-        for sib in self._shared_log_experiments(key):
-            sib_id = tuple(sib[k] for k in pk)
-            recs = (self.exp_history_table.Recording & sib & 'rec_start IS NOT NULL').proj(
-                'rec_start', 'rec_dur_s', 'kind', 'stim_token').to_dicts(order_by='rec_start')
-            starts = [exp_history_utils.seconds_of_day(r['rec_start']) for r in recs]
+        for sib_id, recs in recs_by_sib.items():
+            starts = [seconds(r['rec_start']) for r in recs]
             ends = [s + (r['rec_dur_s'] or 0.) for s, r in zip(starts, recs)]
             names = [exp_history_utils.recording_name_keys(r['stim_token'], listed_stimuli(r['stim_token'], aliases))
                      if r['kind'] == 'response' else set() for r in recs]
@@ -456,7 +463,7 @@ class ExpHistoryStimLogTemplate(dj.Computed):
         stim_log_table = self.Stim.stim_log_table
         attrs = [a for a in ('t_dur_s', 'stim_file_name', 'stim_md5', 'aborted') if a in stim_log_table.heading.names]
         stims = (stim_log_table & key).proj('t_start', *attrs).to_dicts()
-        stim_starts = [exp_history_utils.seconds_of_day(s['t_start']) for s in stims]
+        stim_starts = [seconds(s['t_start']) for s in stims]
         stim_durs = [s['t_dur_s'] for s in stims] if 't_dur_s' in attrs else None  # negative: unknown
         stim_names = [exp_history_utils.stimulus_name_keys(
             s.get('stim_file_name'), exp_history_utils.logged_stimulus_name(
