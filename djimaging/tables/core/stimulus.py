@@ -103,9 +103,10 @@ class StimulusTemplate(dj.Manual):
                 table for a different stimulus.
         """
         existing_aliases = (self - [dict(stim_name=stim_name)]).to_arrays('alias')  # Skip duplicate comparison
+        new_aliases = alias.lower().split('_')
         for existing_alias in existing_aliases:
-            for existing_alias_i in existing_alias.split('_'):
-                assert existing_alias_i not in alias.split('_'), \
+            for existing_alias_i in existing_alias.lower().split('_'):
+                assert existing_alias_i not in new_aliases, \
                     f'Found existing alias `{existing_alias_i}`. Set `unique_alias` to False to insert duplicate.'
 
     def add_stimulus(self, stim_name: str, alias: str, stim_family: str = "", framerate: float = 0,

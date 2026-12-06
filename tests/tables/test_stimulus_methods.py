@@ -125,8 +125,6 @@ def test_check_alias_allows_same_stimulus_and_substrings():
     tab.check_alias('lchirp_chirpy', stim_name='lchirp')  # tokens only, no substring match
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: check_alias compares case-sensitively although aliases are stored "
-                                       "lowercase and are 'not case sensitive'; 'Chirp' passes and duplicates 'chirp'")
 def test_check_alias_is_case_insensitive():
     tab = FakeStimulus([dict(stim_name='chirp', alias='chirp_gchirp')])
     with pytest.raises(AssertionError):
