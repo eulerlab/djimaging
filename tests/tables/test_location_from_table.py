@@ -125,7 +125,6 @@ def test_make_maps_columns_via_params(tmp_path):
     assert (entry['ventral_dorsal_pos'], entry['temporal_nasal_pos']) == (11, 22)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: make parses df.date, ignoring the col_date column mapping")
 def test_make_maps_date_column_via_params(tmp_path):
     header = 'experimenter,exp_num,rec_date,field,ventral_dorsal_pos,temporal_nasal_pos'
     path = _csv(tmp_path / 'loc.csv', ['Smith,1,20240102,GCL1,3,4'], header=header)

@@ -103,7 +103,8 @@ class RetinalFieldLocationFromTableTemplate(dj.Computed):
 
         with open_object(params['table_path'], mode='r', store=self.params_table.store) as f:
             df = pd.read_csv(f)
-        df.date = df.date.apply(lambda x: datetime.date(datetime.strptime(str(x), '%Y%m%d')))
+        df[params['col_date']] = df[params['col_date']].apply(
+            lambda x: datetime.date(datetime.strptime(str(x), '%Y%m%d')))
         df.head()
 
         exp_idx = \
