@@ -7,6 +7,7 @@ from copy import deepcopy
 import datajoint as dj
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 
 from djimaging.utils.dj_storage import load_array, local_path, relative_store_path
 from djimaging.utils.dj_utils import get_primary_key
@@ -166,6 +167,8 @@ class PresentationTemplate(RecordingSetupMixin, dj.Computed):
             columns required by the presentation table's primary-key schema.
         """
         file_info_df = self.field_table().load_exp_file_info_df(field_stim_key, filter_kind='response')
+        if len(file_info_df) == 0:  # e.g. data folder not found: a DataFrame without columns
+            file_info_df = pd.DataFrame(columns=['filepath', 'stimulus', 'kind', *self.field_table().new_primary_keys])
 
         for new_key in self.field_table().new_primary_keys:
             file_info_df = file_info_df[file_info_df[new_key] == field_stim_key[new_key]]

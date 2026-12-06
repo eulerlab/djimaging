@@ -246,16 +246,12 @@ def test_file_info_df_no_listed_file_gives_empty_df_with_key_columns():
     assert {'stim_name', 'cond1'} <= set(df.columns)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: missing data folder (Field returns a DataFrame without columns) "
-                                       "crashes with KeyError 'field' instead of finding no files")
 def test_file_info_df_missing_data_folder_gives_no_files():
     pres = make_presentation(None)
     df = pres.load_field_stim_file_info_df(dict(FIELD_KEY, region='LR', stim_name='chirp'))
     assert len(df) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: missing data folder crashes _add_entries (KeyError), also with "
-                                       "suppress_errors=True in rescan_filesystem")
 def test_add_entries_missing_data_folder_adds_nothing():
     pres = make_presentation(None)
     pres._add_entries(dict(FIELD_KEY, region='LR', stim_name='chirp'), only_new=True, verboselvl=0,
