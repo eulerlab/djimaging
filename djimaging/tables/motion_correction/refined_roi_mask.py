@@ -57,7 +57,7 @@ class RefinedRoiMaskTemplate(dj.Computed):
             n_px : int32  # pixels in the refined ROI
             n_added : int32  # pixels added (within refine_max_px outside the drawn border)
             n_removed : int32  # pixels removed (within refine_max_px inside the drawn border)
-            contrast : float32  # (median inside - local background) / robust SD of ref_img
+            contrast=null : float32  # (median inside - local background) / robust SD of ref_img; NULL if not refined
             status : enum({', '.join(repr(s) for s in REFINE_STATUS)})  # 'low_contrast'/'too_small': kept as drawn
             """
 

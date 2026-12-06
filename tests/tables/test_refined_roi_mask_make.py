@@ -285,8 +285,6 @@ def test_plot1(monkeypatch):
     plt.close('all')
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: make inserts contrast=NaN (refine_mask=False) into the NOT NULL "
-                                       "float32 attribute Roi.contrast; DataJoint sends NaN as DEFAULT -> insert fails")
 def test_nan_contrast_insertable(monkeypatch):
     """DataJoint 2 inserts a NaN numeric value as SQL DEFAULT (NULL); an attribute without a default is NOT NULL, so
     MySQL (strict mode) rejects the row. Every attribute that make() can fill with NaN must be nullable."""
