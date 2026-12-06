@@ -129,8 +129,6 @@ def test_parse_scan_start_time_key_priority_and_none_values():
     assert _parse_scan_start_time(d) == dt.time(10)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: ScanM's unpadded millisecond field ('19-44-4-6' = 6 ms) is read by %f "
-                                       "as a decimal fraction (0.6 s)")
 def test_parse_scan_start_time_unpadded_milliseconds():
     # Format of ScanM's TimeStamp_h_m_s_ms, see read_header_utils.parse_scanm_datetime
     assert _parse_scan_start_time(dict(date='2019-1-30', time='19-44-4-6')) == dt.time(19, 44, 4, 6000)

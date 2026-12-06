@@ -4,6 +4,14 @@ from djimaging.utils.exp_history_utils import ref_path, seconds_of_day
 from djimaging.utils.qdspy.read_logs import parse_stimulus_log
 
 
+def _pad_scanm_ms(time_str: str) -> str:
+    """ScanM writes h-m-s-ms without zero padding ('19-44-4-6' = 6 ms); %f would read '6' as 0.6 s."""
+    h_m_s_ms = time_str.strip().split('-')
+    if len(h_m_s_ms) == 4 and h_m_s_ms[3].isdigit():
+        return '-'.join(h_m_s_ms[:3] + [f'{min(int(h_m_s_ms[3]), 999):03d}'])
+    return time_str
+
+
 def _parse_scan_start_time(scan_params_dict: dict):
     """Extract recording start time from a ScanM scan_params_dict.
 
@@ -29,6 +37,7 @@ def _parse_scan_start_time(scan_params_dict: dict):
 
     if date_str is None or time_str is None:
         return None
+    time_str = _pad_scanm_ms(time_str)
 
     for fmt in (
         '%Y-%m-%d %H-%M-%S-%f',
