@@ -358,8 +358,6 @@ def test_add_experiments_suppress_errors_continues(tmp_path, posix_walk, capsys)
     assert 'Suppressed Error' in capsys.readouterr().out
 
 
-@pytest.mark.xfail(os.name == 'nt', strict=True,
-                   reason="BUG: os.walk joins with '\\' on Windows, add_experiment splits on '/' and skips everything")
 def test_add_experiments_with_os_walk_paths(tmp_path):
     _make_exp(tmp_path, date='20200101', exp='3', name='h.ini')
     fake = _fake_experiment()

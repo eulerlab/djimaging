@@ -176,6 +176,9 @@ class ExperimentTemplate(dj.Computed):
             Verbosity level (0 = silent).
         """
 
+        if os.sep != '/':  # date and exp_num are parsed from '/'-separated folder names
+            header_path = header_path.replace(os.sep, '/')
+
         if verboselvl > 0:
             print('\theader_path:', header_path)
 
