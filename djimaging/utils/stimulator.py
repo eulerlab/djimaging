@@ -443,7 +443,8 @@ def angles_to_vectors(angles_deg) -> np.ndarray:
 def vectors_to_angles(vectors) -> np.ndarray:
     """(n, 2) vectors -> angles in degrees in [0, 360)."""
     v = np.asarray(vectors, dtype=float)
-    return np.mod(np.rad2deg(np.arctan2(v[..., 1], v[..., 0])), 360.)
+    a = np.mod(np.rad2deg(np.arctan2(v[..., 1], v[..., 0])), 360.)
+    return np.where(a >= 360., 0., a)  # mod of a tiny negative angle rounds to 360
 
 
 def field_to_retina(field_vectors, prepwmorient: float, eye: str) -> np.ndarray:

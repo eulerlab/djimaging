@@ -222,8 +222,6 @@ def test_dir_map_make_setup1_right_eye():
     np.testing.assert_allclose(row['dorsal_components'], np.sin(np.deg2rad(row['retinal_dirs_deg'])), atol=1e-9)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: vectors_to_angles returns 360 instead of 0 for a tiny negative y "
-                                       "(rounding of the script -> field matrix), outside the documented [0, 360)")
 def test_dir_map_angles_in_0_360():
     row = _dir_map()  # script 270° gives the field vector (1, -1.8e-16) on setup 1
     for attr in ['field_dirs_deg', 'retinal_dirs_deg']:
