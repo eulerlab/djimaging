@@ -64,7 +64,6 @@ class FitDoG2DRfGlm(receptivefield.FitDoG2DRFTemplate):
 import os
 import shutil
 import tempfile
-import weakref
 from abc import abstractmethod
 
 import datajoint as dj
@@ -92,12 +91,24 @@ class _MemmappedArrays(dict):
 
     Worker processes open memory-mapped arrays by file name instead of receiving a copy.
     """
+    _folder = None
+
+    def __del__(self):
+        # Release the memory maps before deleting their files: Windows cannot delete mapped files.
+        folder = self._folder
+        self.clear()
+        if folder is not None:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def __reduce__(self):
+        # Copies (e.g. in worker processes) are plain dicts, so that they do not delete the files.
+        return dict, (dict(self),)
 
     @classmethod
     def from_arrays(cls, arrays: dict, prefix: str = 'djimaging_') -> '_MemmappedArrays':
         folder = tempfile.mkdtemp(prefix=prefix)
         obj = cls()
-        weakref.finalize(obj, shutil.rmtree, folder, True)
+        obj._folder = folder
         for i, (k1, arrays_k1) in enumerate(arrays.items()):
             obj[k1] = dict()
             for j, (k2, array) in enumerate(arrays_k1.items()):

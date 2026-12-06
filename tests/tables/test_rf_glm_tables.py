@@ -5,7 +5,6 @@ on tiny problems to check the layout of the stored RFs.
 """
 import gc
 import os
-import sys
 
 import numpy as np
 import pandas as pd
@@ -54,8 +53,6 @@ def test_to_entry_rejects_wrong_shape():
 
 
 # _MemmappedArrays
-@pytest.mark.xfail(sys.platform == 'win32', strict=True,
-                   reason="BUG: on Windows the temp files are still memory-mapped when the finalizer deletes them")
 def test_memmapped_arrays_are_read_only_copies_and_deleted_on_gc():
     rng = np.random.default_rng(1)
     arrays = {(3, 2): dict(ch0=rng.normal(size=(7, 4)), ch1=rng.normal(size=(7, 4)).astype(np.float32)),
@@ -75,7 +72,7 @@ def test_memmapped_arrays_are_read_only_copies_and_deleted_on_gc():
     folder = os.path.dirname(files[0])
     assert os.path.basename(folder).startswith('djimaging_test_') and len(set(files)) == 3
 
-    del obj, mm
+    del mm, obj  # views must be released first, as when `sta_params` is dropped after `populate`
     gc.collect()
     assert not os.path.exists(folder)
 
