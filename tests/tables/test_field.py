@@ -175,7 +175,6 @@ def test_file_info_default_condition_for_files_without_condition(tmp_path):
     ('region_loc', dict(), 'region', 'N/A'),
     ('cond2_loc', dict(incl_cond2=True), 'cond2', 'control'),
 ])
-@pytest.mark.xfail(strict=True, reason="BUG: KeyError when a primary-key column has no location in UserInfo (NULL)")
 def test_file_info_defaults_when_location_not_set(tmp_path, loc, attrs, column, default):
     """UserInfo allows region_loc / condX_loc = NULL: the column is missing and gets its default for all files."""
     header_path = tmp_path / 'exp'
