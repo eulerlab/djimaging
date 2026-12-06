@@ -299,11 +299,7 @@ class _PlotTable:
         return FakeRel(dict(roi_id=self.entry['roi_id'], dnoise_params_id=1))
 
 
-@pytest.mark.parametrize('dtype', [
-    np.uint8, bool,
-    pytest.param(np.float32, marks=pytest.mark.xfail(strict=True, reason="BUG: plot1 marks only increasing frames")),
-    pytest.param(np.int8, marks=pytest.mark.xfail(strict=True, reason="BUG: plot1 marks only increasing frames")),
-])
+@pytest.mark.parametrize('dtype', [np.uint8, bool, np.float32, np.int8])
 def test_plot1_marks_every_stimulus_change(dtype):
     import matplotlib.pyplot as plt
 
