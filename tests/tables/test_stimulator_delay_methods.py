@@ -179,8 +179,6 @@ def test_store_path_remote_store(ref_store):
     assert LightArtifactDelayTemplate._store_path(p, 'remote') == str(p)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: _store_path(path, None) makes the path relative to the default store, "
-                                       "although without a store pres_data_file is absolute")
 def test_store_path_without_store_is_absolute(tmp_path):
     old = dj.config['stores']
     dj.config['stores'] = {'default': 'processed',
