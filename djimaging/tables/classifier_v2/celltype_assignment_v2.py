@@ -1,3 +1,4 @@
+import warnings
 from abc import abstractmethod
 
 import datajoint as dj
@@ -283,6 +284,9 @@ class CelltypeAssignmentV2Template(dj.Computed):
 
         roi_keys, preproc_chirps, preproc_bars, ds_pvalues, soma_um2s = self._fetch_data(
             key=classifier_key, restriction=self & classifier_key & restriction)
+        if len(roi_keys) == 0:
+            warnings.warn(f"No cells for {classifier_key} with {restriction}; nothing to plot.")
+            return
 
         fig, axs = plt.subplots(1, 4, figsize=(12, 3),
                                 sharex='col', sharey='col',
