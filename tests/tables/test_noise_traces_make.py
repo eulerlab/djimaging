@@ -266,7 +266,6 @@ def test_make_gradient_is_positive_part_of_derivative():
     np.testing.assert_allclose(entry['trace'][trace_on], entry['trace'][turns_on[0]], rtol=1e-5)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: stim_idxs cast to uint16 wraps around for stimuli with > 65535 frames")
 def test_make_stim_idxs_beyond_uint16(monkeypatch):
     """Stimuli with more than 2**16 frames must not wrap around in the stored stimulus indexes."""
     n_frames = 70_000

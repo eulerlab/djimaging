@@ -165,7 +165,7 @@ class DNoiseTraceTemplate(dj.Computed):
 
         data_key = key.copy()
         data_key['trace'] = trace.astype(np.float32)
-        data_key['stim_idxs'] = stim_idxs.astype(np.uint16)
+        data_key['stim_idxs'] = stim_idxs.astype(np.uint16 if stim.shape[0] <= 2 ** 16 else np.uint32)
         data_key['noise_t0'] = t0
         data_key['noise_dt'] = dt
         data_key['dt_rel_error'] = dt_rel_error
