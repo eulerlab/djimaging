@@ -86,7 +86,6 @@ def test_response_matrix_triggers_between_frames():
     np.testing.assert_allclose(mat * np.std(trace), amps.reshape(2, 6), rtol=1e-6)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: fixed atol=0.05 s fails for frame rates below 10 Hz (e.g. 7.8 Hz)")
 def test_response_matrix_low_frame_rate():
     """At 7.8125 Hz (dt=0.128 s) trigger + delay can be up to dt/2=0.064 s from the closest frame."""
     amps = np.tile([1., 2., 3., 4., 5., 6.], 2)
