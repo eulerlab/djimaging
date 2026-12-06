@@ -341,8 +341,6 @@ def test_time_matching_unparseable_or_missing_scan_params_falls_back_to_ordinal(
     assert 'no recording start from scan_params_table' in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: time matching compares seconds of day, so a recording just before "
-                                       "midnight is matched to an entry hours earlier instead of one seconds later")
 def test_time_matching_across_midnight():
     rows = [_entry(0, dt.datetime(2026, 8, 5, 23, 30)), _entry(1, dt.datetime(2026, 8, 6, 0, 0, 10))]
     assert _run(_pres_log(rows, scan_params=_scan_params('23-59-50-000'))) == (0, 1, 'md5+time')

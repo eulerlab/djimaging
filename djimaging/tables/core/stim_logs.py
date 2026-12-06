@@ -407,8 +407,10 @@ class PresentationLogTemplate(dj.Computed):
                 offset = hist['clock_offset_s'] if hist is not None else None
 
                 def _delta_s(row):
-                    # QDSpy time + offset = ScanM time; MySQL TIME columns are fetched as timedelta
-                    return abs(rec_s - (seconds_of_day(row['t_start']) + (offset or 0.)))
+                    # QDSpy time + offset = ScanM time; MySQL TIME columns are fetched as timedelta.
+                    # Distance on the 24 h circle: 23:59:50 and 00:00:10 are 20 s apart.
+                    d = abs(rec_s - (seconds_of_day(row['t_start']) + (offset or 0.))) % 86400.
+                    return min(d, 86400. - d)
 
                 matched = min(matches, key=_delta_s)
                 method = method + '+time' + ('+offset' if offset is not None else '')
