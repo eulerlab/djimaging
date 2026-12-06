@@ -305,8 +305,6 @@ def test_make_nan_color_skips_whole_rf():
     assert table.inserted == []
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: an all-zero color among fittable colors inserts NaN rf_qidx and inf "
-                                       "center/surround indices (not storable in the NOT NULL float columns)")
 def test_make_zero_color_inserts_only_finite_values():
     table = _table([dict(roi_id=1, color_idx=0, srf=_gauss(12., 8., 2., 2.)),
                     dict(roi_id=1, color_idx=1, srf=np.zeros(SHAPE))])

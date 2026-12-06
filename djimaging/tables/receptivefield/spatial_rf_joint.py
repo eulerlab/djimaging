@@ -161,7 +161,8 @@ class FitSRFJointTemplate(dj.Computed):
             center_prior_weight=center_prior_weight, coupling_weight=coupling_weight,
             surround_ratio=(surround_ratio_min, surround_ratio_max))
 
-        if not np.all(np.isfinite(srf_fits)):
+        # A flat (e.g. all-zero) color has no explained variance (r2 NaN) and no center index, not storable
+        if not np.all(np.isfinite(srf_fits)) or not np.all(np.isfinite([p['r2'] for p in srf_params])):
             warnings.warn(f'Failed to fit sRFs for key={key}')
             return
 
