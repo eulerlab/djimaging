@@ -135,8 +135,6 @@ def test_make_maps_date_column_via_params(tmp_path):
 
 # ---------------------------------------------------------------- make: reading the attached file
 
-@pytest.mark.xfail(strict=True, reason="BUG: the fetched <attach> path is resolved against the store location, "
-                                       "not opened where DataJoint extracted it")
 def test_make_reads_the_fetched_attachment_not_a_file_in_the_store(tmp_path, monkeypatch):
     # <attach> fetch extracts the file to dj.config['download_path'] (default '.') and returns e.g. 'loc.csv'
     download, store = tmp_path / 'download', tmp_path / 'store'
