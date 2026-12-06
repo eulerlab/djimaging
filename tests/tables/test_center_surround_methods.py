@@ -104,8 +104,6 @@ def test_make_values_are_finite_floats():
             assert np.isfinite(float(value))
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: an rf stored as (center/surround x time) passes the 2d check and "
-                                       "silently yields -1 sentinels")
 def test_make_rejects_transposed_rf():
     rf = np.stack([_gauss(-0.1), -_gauss(-0.15)], axis=0)  # (2, time) instead of (time, 2)
     table = _cs_table(rf)

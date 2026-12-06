@@ -108,8 +108,9 @@ class CenterSurroundTemplate(dj.Computed):
         rf_time = self.fetch1_rf_time(key=key)
         rf = load_array((self.color_rf_table & key).fetch1('rf')).squeeze()
 
-        if rf.ndim != 2:
-            raise ValueError(f"rf must be 2d (time x center/surround), but got shape {rf.shape}")
+        if rf.ndim != 2 or rf.shape[0] != rf_time.size:
+            raise ValueError(f"rf must be 2d (time x center/surround) with {rf_time.size} time points, "
+                             f"but got shape {rf.shape}")
 
         peak_nstd, npeaks_max = (self.cs_params_table & key).fetch1('peak_nstd', 'npeaks_max')
 
