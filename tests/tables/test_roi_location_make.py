@@ -7,6 +7,7 @@ for xz fields ``rely = -d1``, ``relz = +d2`` with the z step as pixel size of ax
 RelativeRoiLocation adds the field position relative to the optic disk, RetinalRoiLocation rotates into retinal
 coordinates. The retinal geometry itself is tested in test_location_helpers.py.
 """
+import matplotlib
 import numpy as np
 import pytest
 from matplotlib import pyplot as plt
@@ -16,6 +17,8 @@ from djimaging.tables.location.roi_location import (
     RelativeRoiLocationTemplate, RelativeRoiLocationWrtFieldTemplate, RetinalRoiLocationTemplate)
 from djimaging.utils.scanm.setup_utils import get_retinal_position
 from tests.tables._fake_dj import FakeRel, FilterRel, make_fake
+
+matplotlib.use('Agg')
 
 KEY = dict(experimenter='x', date='2024-01-01', exp_num=1, raw_id=1, field='f1', roi_id=1)
 
