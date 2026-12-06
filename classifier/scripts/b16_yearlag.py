@@ -1,6 +1,8 @@
-import sys, numpy as np
+import os, sys, numpy as np
 from scipy.interpolate import interp1d
-B = np.load(sys.argv[1] + '/b16.npz')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import b16_paths as P
+B = np.load(os.path.join(P.cache_dir_from_argv(), 'b16.npz'))
 yr = B['cell_id'][:, 0]; cl = B['cluster_idx']; X = B['chirp_avg'].T; qi = B['chirp_qi']
 i = np.arange(249); up = 10; iu = np.arange(0, 248, 1 / up)
 wins = dict(steps=(8, 62), freq_early=(80, 110), freq_late=(110, 140), contrast_early=(157, 188), contrast_late=(188, 220), end=(222, 248))

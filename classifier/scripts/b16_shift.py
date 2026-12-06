@@ -3,7 +3,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import b16_timebase as m
 from djimaging.utils.scanm.recording import ScanMRecording
 from scipy.signal import savgol_filter
-st_all = sio.loadmat('C:/Users/joesterle/github/imaging_2p_data/BadenEtAl_RGCs_2016_v1.mat', variable_names=['structural'])['structural']
+st_all = sio.loadmat(m.P.BADEN_MAT, variable_names=['structural'])['structural']
 B = m.B
 for k in [int(x) for x in sys.argv[1].split(',')]:
     f = m.chirp_candidates(k)[0] if len(sys.argv) < 3 else sys.argv[2]

@@ -1,6 +1,9 @@
-import os, re, collections
+import os, re, sys, collections
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import b16_paths as P
+P.add_allgcl2_to_path()
 from dji_allgcl2.utils.baden16_data_dict import baden16_data_dict as dd
-root = 'U:/Data/'
+root = P.DATA_ROOT
 cnt = collections.Counter(); out = {}
 for k, v in dd.items():
     raw = os.path.dirname(root + v); fn = os.path.basename(v)

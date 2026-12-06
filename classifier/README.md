@@ -22,7 +22,7 @@ questions:
 2. No. The Franke-style compression is not in this export. The mat traces are a plain trigger-aligned average at
    0.128 s per sample, with a per-field offset of under one frame. However, 24 fields do not reproduce from the raw
    files (cause unknown).
-3. Not done yet. The classifier pickle could not be reached.
+3. Not done yet. The classifier is now accessible; the analysis is to be run on the cluster (see Q3).
 4. Feasible, by mask overlap. Not done: it needs the database.
 
 ---
@@ -153,18 +153,36 @@ correction can match both. The present one matches 2014.
 
 ## Q3: predictions for the recomputed Baden traces (not done)
 
-This needs `Resources/Classifier_v2/rgc_classifier_v2_sklearn_1_7.pkl`. `X:` (`\\cin-storage\euler_data`) was
-disconnected. On `U:` (the same `euler_data` share via cin-07) the folder is not approved. The local
-`djimaging/user/all_rgcs/notebooks/rgc_classifier.pkl` is the old v1 RandomForest, not v2.
+This needs `Resources/Classifier_v2/rgc_classifier_v2_sklearn_1_7.pkl` (4.1 GB). It is readable now, but too
+large for the laptop (slow share, too little free RAM), so Q3 is to be run on the cluster. What is known from
+`Resources/Classifier_v2/dev_new_classifier.ipynb`:
 
-Plan:
+- **Training data.** `RGCData_postprocessed.mat` (`data.chirp.traces`, `data.ds.tc`, `data.ds.dP`,
+  `data.info.area2d`, labels `data.info.final_idx`), read by `djimaging.utils.baden16_utils.load_baden_data`. It has
+  the same 11210 cells as `BadenEtAl_RGCs_2016_v1.mat`; the classifier uses the 7979 with `final_idx > 0` and
+  (bar QI > 0.6 or chirp QI > 0.45). To check: same cell order, and chirp traces equal to `chirp_avg`.
+- **Features.** `extract_features`: chirp (249 samples, max abs 1, baseline median 0) projected on
+  `chirp_feats.npz` (20 features), bar time component (32 samples, max abs 1) on `bar_feats.npz` (8), DS p-value,
+  ROI area.
+- **Model.** `CalibratedClassifierCV(RandomForestClassifier(ccp_alpha=1e-4, max_depth=20, max_features=4,
+  min_samples_leaf=2, min_samples_split=5, n_estimators=600, random_state=765), method='sigmoid', cv=5)`, test
+  accuracy 0.76 on a 10 % hold-out. The shipped model was then **refit on all 7979 cells**, so on Baden cells it is
+  in-sample (accuracy 0.994). Comparisons on Baden cells therefore need out-of-fold predictions (same
+  hyperparameters, e.g. 5-fold), not only the shipped model.
+- `U:\Resources\Classifier` (`/gpfs01/euler/data/Resources/Classifier`) holds the older classifier work (v1, data,
+  rebuttal, data sharing). It should answer open questions here; not yet looked through.
 
-1. Original mat chirp + `bar_tc` + DS p-value + ROI size: does the classifier reproduce `cluster_idx`? (Sanity
-   check of the features; the mat has `cell_dp`, and the ROI size can be computed from `rois`.)
-2. Recomputed chirp at the measured time base (`recomputed_at_mat_times` in `data/fields/*.pkl`) with the mat bar
-   features: the effect of re-extraction alone.
-3. Recomputed chirp through `preprocess_chirp_v2`: the effect of the new-data correction on old data.
-4. Optionally, 2013 vs. 2014 cells separately, to see the effect of the two time bases.
+Plan (bar features, DS p-value and ROI area always from `RGCData_postprocessed.mat`; shipped model and out-of-fold
+predictions; agreement with `final_idx` at cluster and group level, overall, by year, and for the fields that
+reproduce vs. the 24 that do not):
+
+1. Original chirp: sanity check of the features (expected ~0.99 in-sample, ~0.76 out-of-fold).
+2. Recomputed chirp at the per-field fitted time base (`recomputed_at_mat_times` in `data/fields/*.pkl`): the
+   effect of re-extraction alone.
+3. Recomputed chirp at the nominal time base (sample i at trigger time 0.128·i): adds the per-field offset.
+4. Recomputed chirp through `preprocess_chirp_v2` (emulated on the rep-averaged trace `A`: baseline = median of the
+   first 1.024 s, sampled at 7.8125 Hz, max abs 1, read at trigger time `b − 0.128 + delay`), with the table delay
+   of 27 ms and with the measured ~65 ms: the effect of the new-data correction on old data.
 
 ## Q4: Baden types on our ROIs (not done)
 
@@ -193,6 +211,7 @@ Alternative (a design decision, not a fix): use the mat masks as the Franke_Bade
 
 | Path | Content |
 | --- | --- |
+| `scripts/b16_paths.py` | All paths (raw data, mats, classifier, all_gcl_v2 checkout, cache), overridable by `B16_*` environment variables. |
 | `scripts/b16_cache.py` | Reads the needed variables of the `.mat` into `data/b16.npz` (`noise_time` fields as `nt_*`). |
 | `scripts/b16_timebase.py` | Main per-field analysis (above). `python b16_timebase.py all` or `… 3,4,22`; skips fields whose `data/fields/<k>.pkl` exists. About 30 s per field over the network; 4 processes in parallel used about 35 min. (A first parallel run hit MemoryErrors in 3 fields, which were rerun.) |
 | `scripts/b16_summary.py` | `python b16_summary.py <data dir>` → `fields_summary.csv`, `cell_r.npy`, printed summary. |
@@ -205,5 +224,25 @@ Alternative (a design decision, not a fix): use the mat masks as the Franke_Bade
 | `results/` | `fields_summary.csv`, `summary.txt`, `field_run_log.txt`, `q1_mapping_error.txt`, `year_lag_2013_vs_2014.txt`, `low_r_*.txt`, `cell_r.npy`, `frames_2013_vs_2014.png` |
 | `data/` (git-ignored, 1.3 GB) | `b16.npz`; `fields/<k>.pkl` per mat field (k = 0-based, field k + 1). Each pickle holds the fit, per-cell r, cell indices, the recomputed traces on the 2 ms grid (`A`) and at the mat times, the triggers, the orientation, and the artifact info incl. the rep-averaged artifact. |
 
-Run the scripts with the djimaging venv (`uv run --no-sync python …` from the repo root). They need
-`djimaging-all_gcl_v2` (they add it to `sys.path`) and read access to `U:\Data\Franke`.
+Run the scripts with the djimaging venv (`uv run --no-sync python …`). They need a checkout of
+`djimaging-all_gcl_v2` (added to `sys.path`) and read access to the raw data. All paths are in
+`scripts/b16_paths.py`; the defaults are for the Windows laptop, environment variables override them. The scripts
+that took the cache folder as first argument (`b16_summary.py`, `b16_q1.py`, `b16_yearlag.py`) still accept it and
+otherwise use `B16_CACHE_DIR`.
+
+### Running on the cluster
+
+```bash
+cd <djimaging>/classifier
+export B16_DATA_ROOT=/gpfs01/euler/data/Data/
+export B16_MAT=/gpfs01/euler/data/Resources/Classifier/BadenEtAl_RGCs_2016_v1.mat   # same file as the local copy
+export B16_CLASSIFIER_DIR=/gpfs01/euler/data/Resources/Classifier_v2
+export B16_ALLGCL2_REPO=<path to djimaging-all_gcl_v2>
+# optional: B16_CACHE_DIR (default classifier/data), B16_RESULTS_DIR (default classifier/results)
+
+uv run --no-sync python scripts/b16_cache.py $B16_MAT data/b16.npz   # the cache is git-ignored
+uv run --no-sync python scripts/b16_timebase.py all                  # data/fields/<k>.pkl; skips existing ones
+uv run --no-sync python scripts/b16_summary.py
+```
+
+Instead of rebuilding the cache, `classifier/data/` (1.3 GB) can be copied from the laptop.

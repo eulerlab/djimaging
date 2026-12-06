@@ -1,17 +1,19 @@
 """Per Baden 2016 field: recompute ROI chirp traces from the raw .smp with the mat ROI masks, measure the light
-artifact and fit the time base of the mat export (tau_trigger = s * chirp_time + c). Read-only on U:."""
+artifact and fit the time base of the mat export (tau_trigger = s * chirp_time + c). Read-only on the raw data (b16_paths.DATA_ROOT)."""
 import os, re, sys, warnings, pickle
 import numpy as np
 from scipy.signal import savgol_filter
 
-sys.path.insert(0, 'C:/Users/joesterle/github/eulerlab/djimaging-all_gcl_v2')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import b16_paths as P
+P.add_allgcl2_to_path()
 from dji_allgcl2.utils.baden16_data_dict import baden16_data_dict as DD
 from dji_allgcl2.scripts.match_baden16_fields import ORIENTATIONS, zscore
 from djimaging.utils.scanm.recording import ScanMRecording
 from djimaging.utils import light_artifact as la
 
-ROOT = 'U:/Data/'
-S = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')  # b16.npz, fields/
+ROOT = P.DATA_ROOT
+S = P.CACHE_DIR  # b16.npz, fields/
 B = np.load(os.path.join(S, 'b16.npz'))
 CT = B['chirp_time']
 GRID_DT = 0.002
@@ -163,7 +165,7 @@ def process_field(k, structural):
 
 if __name__ == '__main__':
     import scipy.io as sio
-    structural = sio.loadmat('C:/Users/joesterle/github/imaging_2p_data/BadenEtAl_RGCs_2016_v1.mat',
+    structural = sio.loadmat(P.BADEN_MAT,
                              variable_names=['structural'])['structural']
     ks = [int(x) for x in sys.argv[1].split(',')] if len(sys.argv) > 1 and sys.argv[1] != 'all' else sorted(DD)
     out_dir = os.path.join(S, 'fields'); os.makedirs(out_dir, exist_ok=True)

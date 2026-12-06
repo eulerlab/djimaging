@@ -1,5 +1,8 @@
+import os, sys
 import numpy as np
-B = np.load(__import__('sys').argv[1] + '/b16.npz')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import b16_paths as P
+B = np.load(os.path.join(P.cache_dir_from_argv(), 'b16.npz'))
 ids = B['cell_id']; yr = ids[:, 0]
 print('cells per year:', {y: int((yr == y).sum()) for y in np.unique(yr)},
       ' classified (cluster>0):', {y: int(((yr == y) & (B['cluster_idx'] > 0)).sum()) for y in np.unique(yr)})

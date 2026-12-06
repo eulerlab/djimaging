@@ -3,7 +3,9 @@ import glob, os, pickle, sys
 import numpy as np
 import pandas as pd
 
-S = sys.argv[1]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import b16_paths as P
+S = P.cache_dir_from_argv()
 B = np.load(os.path.join(S, 'b16.npz'))
 rows = []
 cell_r = np.full(B['cell_id'].shape[0], np.nan)

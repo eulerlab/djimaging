@@ -4,7 +4,7 @@ import b16_timebase as m
 from djimaging.utils.scanm.recording import ScanMRecording
 from scipy.signal import savgol_filter
 B = m.B
-st_all = sio.loadmat('C:/Users/joesterle/github/imaging_2p_data/BadenEtAl_RGCs_2016_v1.mat', variable_names=['structural'])['structural']
+st_all = sio.loadmat(m.P.BADEN_MAT, variable_names=['structural'])['structural']
 for k in [int(x) for x in sys.argv[1].split(',')]:
     f = m.chirp_candidates(k)[0]
     with warnings.catch_warnings():

@@ -5,7 +5,9 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import least_squares
 
-S = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')  # b16.npz, fields/
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import b16_paths as P
+S = P.CACHE_DIR  # b16.npz, fields/
 GRID_DT = 0.002
 GRID = np.arange(-0.6, 33.6, GRID_DT)
 
