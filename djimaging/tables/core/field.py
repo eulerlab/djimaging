@@ -192,15 +192,10 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
 
             file_info_df = file_info_df.sort_values('mask_order', ascending=True)
 
-            # Set defaults
-            if self.incl_cond1:
-                file_info_df['cond1'] = file_info_df['cond1'].fillna('control')
-            if self.incl_cond2:
-                file_info_df['cond2'] = file_info_df['cond2'].fillna('control')
-            if self.incl_cond3:
-                file_info_df['cond3'] = file_info_df['cond3'].fillna('control')
-            if self.incl_region:
-                file_info_df['region'] = file_info_df['region'].fillna('N/A')
+            # Set defaults (the column is missing if its location in UserInfo is NULL)
+            for name, default in dict(cond1='control', cond2='control', cond3='control', region='N/A').items():
+                if getattr(self, f'incl_{name}'):
+                    file_info_df[name] = file_info_df[name].fillna(default) if name in file_info_df else default
 
         return file_info_df
 
