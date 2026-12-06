@@ -149,8 +149,10 @@ class CenterSurroundTemplate(dj.Computed):
         """
         fig, axs = plt.subplots(1, 3, figsize=(12, 3))
         for ax, name in zip(axs, ['transience_idx', 'half_amp_width', 'main_peak_lag']):
-            ax.hist(self.to_arrays(name))
+            for prefix in ['c', 's']:
+                ax.hist(self.to_arrays(f'{prefix}_{name}'), alpha=0.5, label=prefix)
             ax.set_title(name)
+            ax.legend()
         plt.tight_layout()
         return fig, axs
 

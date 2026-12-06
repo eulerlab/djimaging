@@ -127,8 +127,6 @@ def _stored_rows(n=3):
     return rows
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: plot() fetches 'transience_idx' etc., but the table only has "
-                                       "c_/s_ prefixed columns")
 def test_plot_histograms_of_stored_columns():
     table = make_fake(CenterSurroundTemplate, ['plot'])
     table.to_arrays = FakeRel(rows=_stored_rows()).to_arrays
