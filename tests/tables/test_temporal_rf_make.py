@@ -217,7 +217,6 @@ def test_plot1_marks_main_peak_at_negative_lag():
     matplotlib.pyplot.close(fig)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: main_peak_lag takes the extremum of a +-0.1 s window, not of the main peak")
 def test_make_main_peak_lag_of_double_peaked_trf_is_lag_of_main_peak():
     """Main peak = latest of the two largest peaks (-0.08 s); an earlier, larger same-sign peak 70 ms before
     must not be returned as its lag."""
@@ -227,7 +226,6 @@ def test_make_main_peak_lag_of_double_peaked_trf_is_lag_of_main_peak():
     assert entry['main_peak_lag'] == pytest.approx(0.08, abs=2e-3)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: main_peak_lag can come from spline extrapolation beyond rf_time")
 def test_make_main_peak_lag_not_extrapolated_beyond_last_lag():
     """A high last sample (t=0) next to the main peak must not move the lag into the extrapolated future."""
     rf_time = np.linspace(-1., 0., 31)
