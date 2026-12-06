@@ -377,7 +377,6 @@ def test_plot_group_traces_key(plot_table, selector, plot_baden_data):
         assert axs[0].get_title().startswith('cc(mu_a, mu_b)=')
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: crashes (corrcoef / max of empty arrays) when no cell matches")
 def test_plot_group_traces_key_no_matching_cells(plot_table):
     import matplotlib.pyplot as plt
     table = plot_table(_roi_rows([10]))
