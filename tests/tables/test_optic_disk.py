@@ -1,6 +1,5 @@
 """OpticDiskTemplate and its file helpers without a database (fake relations, tiny synthetic h5 files)."""
 import os
-import sys
 
 import h5py
 import numpy as np
@@ -98,7 +97,6 @@ def test_load_od_pos_from_file_fallback_uses_given_dirs(monkeypatch):
     assert seen == ['/data/exp/raw2/M1_RR_OD.smp']
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: raw fallback path strips 'SMP_' from every folder of the path")
 def test_load_od_pos_from_file_fallback_only_changes_file_name(monkeypatch):
     seen = []
     monkeypatch.setattr(optic_disk.read_smp_utils, 'load_wparams', _smp_reader({'M1_RR_OD.smp': (1., 2., 3.)}, seen))
@@ -106,8 +104,6 @@ def test_load_od_pos_from_file_fallback_only_changes_file_name(monkeypatch):
     assert seen == ['/data/SMP_exps/Raw/M1_RR_OD.smp']
 
 
-@pytest.mark.xfail(sys.platform == 'win32', strict=True,
-                   reason="BUG: raw fallback path only matches '/' separators, not os.path.join's on Windows")
 def test_load_od_pos_from_file_fallback_with_os_path_join(tmp_path, monkeypatch):
     """The file paths come from os.path.join(header_path, pre_data_dir, filename) in get_file_info_df."""
     (tmp_path / 'Pre').mkdir()
