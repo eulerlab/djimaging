@@ -155,7 +155,7 @@ class SnippetsTemplate(dj.Computed):
 
         dt_baseline = self.get_snippet_base_dt(stim_name)
         if dt_baseline is not None:
-            n_baseline = int(np.round(dt_baseline / pp_trace_dt))
+            n_baseline = max(1, int(np.round(dt_baseline / pp_trace_dt)))  # 0 samples would give all-NaN snippets
             snippets = snippets - np.median(snippets[:n_baseline, :], axis=0)
 
         self.insert1(dict(
@@ -168,9 +168,9 @@ class SnippetsTemplate(dj.Computed):
         ))
 
     def get_snippet_base_dt(self, stim_name: str) -> float | None:
-        """Return the stimulus's baseline duration, or None when unset."""
+        """Return the stimulus's baseline duration, or None when unset (NULL, NaN or <= 0)."""
         dt_baseline = (self.stimulus_table() & dict(stim_name=stim_name)).fetch1('snippet_base_dt')
-        return dt_baseline if dt_baseline is not None and np.isfinite(dt_baseline) else None
+        return dt_baseline if dt_baseline is not None and np.isfinite(dt_baseline) and dt_baseline > 0 else None
 
     def plot1(self, key: dict = None, xlim: tuple = None, xlim_aligned: tuple = None) -> None:
         """Plot the raw, repetition-aligned, and averaged snippets for one entry.

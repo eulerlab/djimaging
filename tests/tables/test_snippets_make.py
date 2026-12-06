@@ -216,8 +216,6 @@ def test_make_baseline_longer_than_snippet_uses_whole_snippet():
     np.testing.assert_allclose(np.median(row['snippets'], axis=0), 0.)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: a snippet_base_dt shorter than half a sample gives 0 baseline samples, "
-                                       "the median of an empty slice is NaN and all snippets are stored as NaN")
 @pytest.mark.parametrize('snippet_base_dt', [0., 0.04])
 def test_make_baseline_shorter_than_half_a_sample_keeps_snippets_finite(snippet_base_dt):
     row = _make(snippet_base_dt=snippet_base_dt)
