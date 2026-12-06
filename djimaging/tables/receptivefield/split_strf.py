@@ -180,7 +180,7 @@ class SplitRFTemplate(dj.Computed):
 
         ax = axs[0]
         plot_srf(srf, ax=ax)
-        ax.set_title(f'sRF')
+        ax.set_title('sRF')
 
         ax = axs[1]
         plot_trf(trf, t_trf=rf_time, peak_idxs=peak_idxs, ax=ax)
