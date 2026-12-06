@@ -250,8 +250,6 @@ def test_make_single_color_rf_with_color_params_keeps_key_color():
     assert entry['color_idx'] == 2
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: with per-colour params (color_idx in key), make splits and inserts "
-                                       "every colour of the RF with the params of one colour, not only key's colour")
 def test_make_multicolor_rf_with_color_params_inserts_key_color_only():
     strf = _color_strf()
     params = FilterRel(rows=[{**PARAMS, 'color_idx': 0, 'upsample_srf_scale': 0},

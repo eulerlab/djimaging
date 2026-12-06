@@ -143,6 +143,10 @@ class SplitRFTemplate(dj.Computed):
                 self.split_rf_params_table & key).fetch1(
             'method', 'blur_std', 'blur_npix', 'upsample_srf_scale', 'peak_nstd', 'npeaks_max')
 
+        if ('color_idx' in key) and (strf.ndim == 4):
+            # Params per colour: split only the key's colour, with its params
+            strf = strf[:, :, :, key['color_idx']]
+
         n_colors = 1 if strf.ndim <= 3 else strf.shape[3]
 
         entries = []
