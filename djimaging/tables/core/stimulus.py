@@ -42,21 +42,26 @@ def check_trial_info(trial_info: list, ntrigger_rep: int) -> list:
     if not isinstance(trial_info, (list, np.ndarray)) or len(trial_info) == 0:
         raise TypeError('trial_info must be a nonempty list of dictionaries')
 
+    checked = []
     for trial in trial_info:
         if not isinstance(trial, dict):
             raise TypeError("Each trial must be a dictionary with 'name' and 'ntrigger' keys")
         if not {'name', 'ntrigger'} <= trial.keys():
             raise ValueError("Each trial must define 'name' and 'ntrigger'")
+        trial = dict(trial)
         for key, value in trial.items():
             if key not in ('name', 'ntrigger', 'ntrigger_split'):
                 raise ValueError(f'Unknown trial_info key: {key}')
-            if key in ('ntrigger', 'ntrigger_split') and (int(value) != value or value < 1):
-                raise ValueError(f'{key} must be a positive integer, got {value}')
+            if key in ('ntrigger', 'ntrigger_split'):
+                if int(value) != value or value < 1:
+                    raise ValueError(f'{key} must be a positive integer, got {value}')
+                trial[key] = int(value)  # used as trigger indices downstream
+        checked.append(trial)
 
-    ntrigger_total = sum(trial['ntrigger'] for trial in trial_info)
+    ntrigger_total = sum(trial['ntrigger'] for trial in checked)
     if ntrigger_rep != 1 and ntrigger_total != ntrigger_rep:
         raise ValueError(f'Number of triggers in trial_info={ntrigger_total} must match ntrigger_rep={ntrigger_rep}.')
-    return trial_info
+    return checked
 
 
 class StimulusTemplate(dj.Manual):

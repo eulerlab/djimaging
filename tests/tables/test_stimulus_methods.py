@@ -105,8 +105,6 @@ def test_check_trial_info_accepts_numpy_integers():
     assert check_trial_info(trial_info, ntrigger_rep=np.int64(3)) == trial_info
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: integral float ntrigger (2.0) is accepted and stored as float; "
-                                       "split_trace_by_group_reps then indexes triggertimes with it and crashes")
 def test_check_trial_info_returns_int_ntrigger():
     out = check_trial_info([dict(name='a', ntrigger=2.0, ntrigger_split=np.float64(1.0))], ntrigger_rep=2)
     assert type(out[0]['ntrigger']) is int
