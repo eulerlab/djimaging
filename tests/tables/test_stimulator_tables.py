@@ -1,3 +1,4 @@
+import datajoint as dj
 import numpy as np
 import pytest
 
@@ -191,10 +192,12 @@ def test_light_artifact_delay_make(tmp_path, monkeypatch, raw_exists):
             return self.value
 
     class Pres(Fetch):
-        _filepath_store = None
+        _filepath_store = 'reference'
+
+    monkeypatch.setitem(dj.config, 'stores', {'reference': {'protocol': 'file', 'location': str(tmp_path)}})
 
     class Delay(stimulator.LightArtifactDelayTemplate):
-        presentation_table = Pres(str(h5))
+        presentation_table = Pres('Pre/SMP_M1_LR_GCL0_Chirp.h5')
         stimulus_table = None
         experiment_stimulator_table = None
         userinfo_table = Fetch('Raw')
@@ -206,6 +209,6 @@ def test_light_artifact_delay_make(tmp_path, monkeypatch, raw_exists):
     table.make(dict(experimenter='A'))
     if raw_exists:
         assert measured == [str(tmp_path / 'Raw' / 'M1_LR_GCL0_Chirp.smp')]
-        assert table.row['lat_off_ms'] == 65. and table.row['reliable'] and table.row['raw_file'].endswith('.smp')
+        assert table.row['lat_off_ms'] == 65. and table.row['reliable'] and table.row['raw_file'] == 'Raw/M1_LR_GCL0_Chirp.smp'
     else:
         assert measured == [] and not table.row['reliable'] and table.row['issue'] == 'no raw .smp file'

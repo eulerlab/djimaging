@@ -179,13 +179,14 @@ def test_store_path_remote_store(ref_store):
     assert LightArtifactDelayTemplate._store_path(p, 'remote') == str(p)
 
 
-def test_store_path_without_store_is_absolute(tmp_path):
+def test_store_path_without_store_raises(tmp_path):
+    """Without a store, relative_store_path would use the default store (e.g. processed): refuse instead."""
     old = dj.config['stores']
     dj.config['stores'] = {'default': 'processed',
                            'processed': {'protocol': 'file', 'location': str(tmp_path)}}
     try:
-        p = tmp_path / 'Exp' / 'Raw' / 'x.smp'
-        assert LightArtifactDelayTemplate._store_path(p, None) == str(p)
+        with pytest.raises(ValueError, match='_filepath_store'):
+            LightArtifactDelayTemplate._store_path(tmp_path / 'Exp' / 'Raw' / 'x.smp', None)
     finally:
         dj.config['stores'] = old
 

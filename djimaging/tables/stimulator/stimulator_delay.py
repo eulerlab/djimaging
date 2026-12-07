@@ -102,9 +102,9 @@ class LightArtifactDelayTemplate(dj.Computed):
 
     @staticmethod
     def _store_path(path, store) -> str:
-        """Path relative to the store (as pres_data_file), else the absolute path."""
-        if store is None:  # no store: pres_data_file is absolute (relative_store_path would use the default store)
-            return str(path)
+        """Path relative to the store (as pres_data_file), else the absolute path. The store must be given."""
+        if store is None:  # relative_store_path would silently use the default store
+            raise ValueError('LightArtifactDelay needs a Presentation table with a file store (_filepath_store)')
         try:
             return relative_store_path(path, store)
         except (ValueError, KeyError, dj.DataJointError):
