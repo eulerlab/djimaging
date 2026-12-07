@@ -29,7 +29,13 @@ from djimaging.utils.snippet_utils import split_trace_by_reps
 
 
 class LightArtifactTemplate(dj.Computed):
-    """DataJoint computed table template for the normalized mean light artifact trace."""
+    """DataJoint computed table template for the normalized mean light artifact trace.
+
+    The artifact is read from the first pixel of each line of the cropped stack (as stored in .h5 files and read
+    from .smp files with cropping), where it is still clearly visible. This gives the same value for .h5 and .smp
+    files. The line offset and retrace pixels outside the crop, used by `djimaging.utils.light_artifact` (raw .smp
+    only, e.g. for LightArtifactDelay), are the other valid definition.
+    """
 
     database = ""
     _use_main_channel = True
@@ -87,7 +93,7 @@ class LightArtifactTemplate(dj.Computed):
 
         with local_path(filepath_ref, self.presentation_table._filepath_store) as filepath:
             stack = read_utils.load_stacks(filepath, from_raw_data, ch_names=(data_name,))[0][data_name]
-        light_artifact = stack[0, :, :].T.flatten()
+        light_artifact = stack[0, :, :].T.flatten()  # First pixel of each line of the cropped stack (see class doc)
 
         ntrigger_rep = (self.stimulus_table() & key).fetch1('ntrigger_rep')
         triggertimes = load_array((self.presentation_table() & key).fetch1('triggertimes'))
