@@ -274,10 +274,33 @@ def test_cascade_traces_key_source_with_bound_classes():
     assert isinstance(vars(CascadeTracesTemplate)['key_source'].fget(table), _Product)
 
 
-def test_cascade_spikes_key_source_with_bound_classes():
-    table = make_fake(CascadeSpikesTemplate, [], presentation_table=class_rel([{}]),
-                      cascade_params_table=class_rel([{}]), cascadetraces_params_table=class_rel([{}]))
-    assert vars(CascadeSpikesTemplate)['key_source'].fget(table) is not None
+def test_cascade_spikes_key_source_one_job_per_presentation_incl_extra_trace_keys(monkeypatch):
+    """All primary attributes of CascadeTraces except roi_id (e.g. motion_params_id in motion mode) are in the key."""
+    calls = []
+
+    class FakeU:
+        def __init__(self, *attrs):
+            calls.append(attrs)
+
+        def __and__(self, other):
+            return self
+
+        def __mul__(self, other):
+            return ('key_source', other)
+
+    monkeypatch.setattr(cascade_mod.dj, 'U', FakeU)
+    traces_cls = type('BoundTraces', (ClassRel,), {'primary_key': [
+        'field', 'stim_name', 'motion_params_id', 'roi_id', 'cas_params_id']})
+    table = make_fake(CascadeSpikesTemplate, [], cascadetraces_table=traces_cls,
+                      cascade_params_table=class_rel([{}]))
+    key_source = vars(CascadeSpikesTemplate)['key_source'].fget(table)
+    assert key_source[0] == 'key_source'
+    assert calls == [('field', 'stim_name', 'motion_params_id', 'cas_params_id')]
+
+
+def test_cascade_spikes_key_source_unbound_is_none():
+    table = make_fake(CascadeSpikesTemplate, [], cascadetraces_table=None, cascade_params_table=None)
+    assert vars(CascadeSpikesTemplate)['key_source'].fget(table) is None
 
 
 # ---------------------------------------------------------------- CascadeSpikes.populate

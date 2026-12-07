@@ -270,9 +270,11 @@ class CascadeSpikesTemplate(dj.Computed):
     @property
     def key_source(self):
         try:
-            return (self.presentation_table().proj()
-                    * self.cascade_params_table().proj()
-                    * self.cascadetraces_params_table().proj())
+            # One job per set of CascadeTraces that differ only in roi_id: all ROIs of a presentation are predicted
+            # together. Taken from CascadeTraces (not Presentation), so that extra primary attributes of Traces, e.g.
+            # motion_params_id in motion mode, are part of the key.
+            pk = [k for k in self.cascadetraces_table().primary_key if k != 'roi_id']
+            return (dj.U(*pk) & self.cascadetraces_table()) * self.cascade_params_table().proj()
         except (AttributeError, TypeError):
             return None
 
