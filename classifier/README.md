@@ -153,6 +153,13 @@ correction can match both. The present one matches 2014.
 
 ## Q3: predictions for the recomputed Baden traces (not done)
 
+Script: `scripts/b16_q3.py` (run on the cluster, see below). It writes `results/q3_summary.txt`,
+`results/q3_summary.csv`, `results/q3_predictions.npz` (predicted cluster per model and chirp variant) and
+`<cache>/q3_probs.npz` (all probabilities and the chirp variants). Checks built in: cell order of
+`RGCData_postprocessed.mat` = mat export (`cluster_idx`), training chirp = `chirp_avg / max|chirp_avg|` (exact; the
+training bars likewise = `bar_tc / max|bar_tc|`), features of the training cells = shipped `train_x`. Recomputed
+traces are normalized like the training chirp after subtracting the median of their first 8 samples.
+
 This needs `Resources/Classifier_v2/rgc_classifier_v2_sklearn_1_7.pkl` (4.1 GB). It is readable now, but too
 large for the laptop (slow share, too little free RAM), so Q3 is to be run on the cluster. What is known from
 `Resources/Classifier_v2/dev_new_classifier.ipynb`:
@@ -212,9 +219,10 @@ Alternative (a design decision, not a fix): use the mat masks as the Franke_Bade
 | Path | Content |
 | --- | --- |
 | `scripts/b16_paths.py` | All paths (raw data, mats, classifier, all_gcl_v2 checkout, cache), overridable by `B16_*` environment variables. |
-| `scripts/b16_cache.py` | Reads the needed variables of the `.mat` into `data/b16.npz` (`noise_time` fields as `nt_*`). |
+| `scripts/b16_cache.py` | Reads the needed variables of the `.mat` into `<cache>/b16.npz` (output path is the second argument; `noise_time` fields as `nt_*`). |
 | `scripts/b16_timebase.py` | Main per-field analysis (above). `python b16_timebase.py all` or `… 3,4,22`; skips fields whose `data/fields/<k>.pkl` exists. About 30 s per field over the network; 4 processes in parallel used about 35 min. (A first parallel run hit MemoryErrors in 3 fields, which were rerun.) |
 | `scripts/b16_summary.py` | `python b16_summary.py <data dir>` → `fields_summary.csv`, `cell_r.npy`, printed summary. |
+| `scripts/b16_q3.py` | Q3: shipped and out-of-fold classifier predictions for the original and recomputed chirps (variants in the docstring). |
 | `scripts/b16_q1.py` | Mapping error of `preprocess_chirp_v2` vs. the display model (Q1). |
 | `scripts/b16_yearlag.py` | 2013 vs. 2014/15 lag within clusters, plus the model prediction. |
 | `scripts/b16_display_fit.py` | Display-model fit (QDS2 470 vs. exact 480 frames) to the artifact. |
@@ -240,9 +248,13 @@ export B16_CLASSIFIER_DIR=/gpfs01/euler/data/Resources/Classifier_v2
 export B16_ALLGCL2_REPO=<path to djimaging-all_gcl_v2>
 # optional: B16_CACHE_DIR (default classifier/data), B16_RESULTS_DIR (default classifier/results)
 
-uv run --no-sync python scripts/b16_cache.py $B16_MAT data/b16.npz   # the cache is git-ignored
-uv run --no-sync python scripts/b16_timebase.py all                  # data/fields/<k>.pkl; skips existing ones
+mkdir -p "${B16_CACHE_DIR:-data}"                                    # the cache is git-ignored
+uv run --no-sync python scripts/b16_cache.py "$B16_MAT" "${B16_CACHE_DIR:-data}/b16.npz"
+uv run --no-sync python scripts/b16_timebase.py all                  # <cache>/fields/<k>.pkl; skips existing ones
 uv run --no-sync python scripts/b16_summary.py
+uv run --no-sync python scripts/b16_q3.py --n-jobs 16      # Q3; ~16 GB RAM (shipped model + one fold model)
 ```
+
+`b16_q3.py --skip-shipped --n-estimators 20` is a quick test without the 4.1 GB model (out-of-fold only).
 
 Instead of rebuilding the cache, `classifier/data/` (1.3 GB) can be copied from the laptop.
