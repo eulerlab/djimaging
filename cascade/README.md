@@ -10,9 +10,16 @@ used by `CascadeSpikes` (`djimaging/tables/spike_estimation/cascade.py`).
 | `benchmark.py` | cross-validates training sets on 9 retinal cells with known spikes; scores the Spikefinder submissions for reference |
 | `train_cascade_model.py` | trains the final model; estimates the noise levels of our traces |
 
-`models/`, `ground_truth/` and `benchmark/` are created here and are git-ignored.
+`models/`, `ground_truth/` and `benchmark/` are created here and are git-ignored. The results of the benchmark run
+are kept in `results/`.
 
-## Why
+**Status (2026-12-07): keep `Global_EXC_7.8125Hz_smoothing200ms_causalkernel`.** No retrained model beat it in the
+benchmark (see [Results](#results-2026-12-04)), so no new model was trained.
+
+## Motivation
+
+The reasoning below led to the benchmark. The first point (that spike counts would be inflated) turned out to be wrong;
+see [Results](#results-2026-12-04).
 
 **Our traces are not dF/F.** OGB-1 loading by electroporation varies a lot between cells, and a cell's brightness or
 response amplitude does not tell how much it spikes. `CascadeTraces` therefore normalizes each trace, following Theis et
@@ -120,7 +127,60 @@ level-10 networks. The benchmark tests whether that is better than mixing in the
 **Caveat.** The benchmark has 9 cells from one study. Differences of a few hundredths in correlation are within the noise
 (see `corr_sem`).
 
+## Results (2026-12-04)
+
+The full run used the command above, plus `--candidate ogb=DS01-OGB1-m-V1+DS02-OGB1-2-m-V1+DS04-OGB1-zf-pDp+retina@4-14`,
+`--ensemble-size 2`, 3 folds, and Cascade commit `5c5ccef`. `current` is `Global_EXC_7.8125Hz_smoothing200ms_causalkernel`
+(ensemble size 5). Copies of `summary.csv`, `results_per_cell.csv` and `results_per_trace.csv` are in `results/2026-12-04/`.
+
+All 9 retinal cells:
+
+| model | corr (± SEM) | corr_smooth | count_ratio_total | count_ratio_median |
+| --- | --- | --- | --- | --- |
+| current | 0.363 ± 0.043 | 0.556 | 0.99 | 1.57 |
+| cortex | 0.352 ± 0.053 | 0.554 | 0.31 | 0.35 |
+| both | 0.347 ± 0.049 | 0.548 | 0.34 | 0.43 |
+| ogb | 0.312 ± 0.040 | 0.535 | 0.23 | 0.27 |
+| retina | 0.215 ± 0.030 | 0.437 | 0.97 | 1.32 |
+
+The 3 Spikefinder test cells alone (`corr`): current 0.31, cortex 0.28, both 0.28, ogb 0.25, retina 0.17. For
+comparison, the best Spikefinder entry (MLspike) reaches 0.44 on them.
+
+**Decision: keep `current`.** Its correlation is tied with `cortex` and `both`; the gaps are far below the SEM, and per
+cell `current` is better in 6 of 9 cells. The retrained models undercount spikes by about 3×.
+
+Why more and better-matched data did not help (from the training log; the mechanism behind the undercounting is not
+tested yet):
+
+- **The retinal data is too small.** Per network, the retinal cells give 5–35 batches of 1024 windows per epoch
+  (levels 10–14), so `retina` gets only a few hundred gradient steps. At level 10, which predicts our low-noise
+  traces, only 1–2 cells are below the noise level and contribute. `retina` is clearly undertrained.
+- **In the mixed models the retinal cells are drowned out.** The cortical datasets give hundreds to thousands of
+  batches per network (`ogb`: 43–1230; `cortex` and `both`: about 1850 at levels 3–4, up to about 4900 at level 14), so the retina is a
+  few percent of `ogb` and well under 1 % of `both`. `both` is therefore in effect `cortex`.
+- **`cortex` is the training data of `current`, rescaled.** Correlation does not depend on scale, so preprocessing the
+  same recordings is not expected to change it.
+- **Percentile normalization ties the output scale to the firing rate of the training cells.** In a sparse cortical
+  cell (about 0.2 Hz) the 80th percentile is near baseline, so one spike becomes a large normalized transient. Retinal
+  cells (about 4 Hz) have a higher 80th percentile, so the models trained on cortex predict too few spikes for them.
+  This is the likely cause of the undercounting.
+- **`current` gets the total spike count right by chance.** It predicts 1,110–1,470 spikes for every cell (true:
+  333–2,664), close to the mean of these 9 cells. 6 of the 9 traces are 2–4.7 noise levels above its highest network,
+  so Cascade uses that network for them (and warns about it). Per-cell counts are off by 0.5–3.7×.
+- **There may be little left to gain.** OGB-1 at 7.8 Hz limits what any algorithm recovers, and with 9 cells from one
+  study, differences of a few hundredths are noise.
+
+Open ideas, if this is picked up again:
+
+- give the retinal data more weight (repeat it in training, or fine-tune `cortex` networks on it); only this could
+  improve the correlation
+- rescale the output by one factor per model fitted on the 9 cells (fixes the population count, not per-cell rates)
+- test the normalization explanation: for each ground-truth dataset, how do firing rate and spikes per normalized unit
+  relate?
+
 ## 3. Train the final model
+
+Only if a candidate beats `current` in the benchmark; as of 2026-12-07 none does.
 
 Estimate the noise levels of our traces, as they go into Cascade (`pp_trace` of `CascadeTraces`):
 
@@ -169,6 +229,32 @@ See `--help`.
 
 The model is only valid for traces preprocessed with the same `CascadeTracesParams` as its ground truth. Its
 `training_info.txt` records them.
+
+## Preprocessing (`CascadeTracesParams`)
+
+Assessment as of 2026-12-07: **keep the defaults** (window 60 s, order 3, percentiles 2.5/80, `f_cutoff = 0`).
+Correlation ignores scale, so the preprocessing mainly sets the scale of the output, and with it `current` gets the
+spike timing about as right as any model in the benchmark.
+
+- **Detrending over 60 s** removes slow drift and bleaching without touching responses on the scale of seconds.
+- **The 2.5th percentile as "no spikes"** fits retinal cells reasonably well: at its lowest, a cell is close to
+  silent (e.g. an OFF cell during a light step).
+- **Keep `f_cutoff = 0`.** Cascade estimates noise from differences between successive frames; a low-pass filter makes
+  traces look less noisy than they are, so Cascade would pick networks for too low a noise level.
+- **The 80th percentile ties the output scale to how much the cell responds in that recording.** Each presentation is
+  scaled on its own, so the same cell gets a different scale under chirp, noise and moving bar. Compare predicted rates
+  only within one cell and one stimulus, not spike counts across cells or stimuli.
+- **The noise levels do not match the current model.** After preprocessing, our traces have noise levels of about 3–12
+  (retinal ground truth: 9–13), above the highest network of `Global_EXC_7.8125Hz_smoothing200ms_causalkernel`, so many
+  traces use its highest-noise network. It works, but the scaling and the model are not matched.
+- **`fs_resample` does nothing:** `CascadeTraces` only warns that it is not implemented. Either implement it or remove it.
+
+Cheap experiment, not done yet: vary only `q_upper` (e.g. 90, 95, 99). Regenerate the ground truth with
+`ground_truth.py --q-upper ...` and evaluate only the existing model (`benchmark.py run --existing-model ...`, no
+`--candidate`); no training is needed. A higher `q_upper` lowers the noise levels into the model's range and makes the
+scale depend less on how often the cell responds. If it improves `count_ratio` or `corr`, add it as a new
+`cas_params_id`; otherwise the defaults are confirmed. True dF/F cannot be benchmarked here: the Spikefinder retinal
+traces are already normalized, without the raw fluorescence baseline.
 
 ## Limits
 

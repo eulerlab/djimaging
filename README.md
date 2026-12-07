@@ -76,6 +76,8 @@ live in a folder of the Cascade repository. So use a git checkout of Cascade:
 3. Point `CascadeParams` to the checkout, e.g. `CascadeParams().add_default(model_name=..., cascade_folder='/path/to/Cascade')`
    (models are looked up in `<cascade_folder>/Pretrained_models` by default). `CascadeSpikes.populate` adds the
    folder to `sys.path` and imports `cascade2p` from there.
+   Recommended model: `Global_EXC_7.8125Hz_smoothing200ms_causalkernel`. Retrained models were benchmarked on retinal
+   ground truth and none was better ([cascade/README.md](cascade/README.md)).
 
 How ROI masks get into the database, the ROI canvas, corrections, shrink to fit and motion mode:
 see [ROI_MASKS.md](ROI_MASKS.md).
