@@ -5,10 +5,11 @@
 # It requires chirp and moving bar recordings. Skip this block if you don't want to use the RGC classifier.
 #
 # - `ClassifierV2`: The stored (pre-trained) classifier.
-# - `Baden16TracesV2`: Chirp and moving bar responses of each ROI, processed to match the format that the classifier expects.
+# - `Baden16TracesV3`: Chirp and moving bar responses of each ROI, processed to match the format that the classifier expects.
+#   The chirp is the median over repetitions, as in the training data (Baden et al. 2016).
 #   The moving bar features (time component, DS p-value) are read from `OsDsIndexes` (block `basic`), so populate it first.
 #   They match the training data only with the Baden et al. 2016 snippet baseline (`snippet_base_dt` of the moving bar,
-#   default of `Stimulus.add_movingbar`) and `OsDsIndexes._n_shuffles >= 1000`; `Baden16TracesV2` checks both.
+#   default of `Stimulus.add_movingbar`) and `OsDsIndexes._n_shuffles >= 1000`; `Baden16TracesV3` checks both.
 # - `CelltypeAssignmentV2`: Predicted cell type (cluster, group) and probability for each ROI.
 
 # %%
@@ -19,8 +20,8 @@ if len(ClassifierV2() & {'classifier_id': classifier_id}) == 0:
 ClassifierV2()
 
 # %%
-Baden16TracesV2().populate(display_progress=True, processes=20)
-Baden16TracesV2()
+Baden16TracesV3().populate(display_progress=True, processes=20)
+Baden16TracesV3()
 
 # %%
 CelltypeAssignmentV2().populate(display_progress=True)

@@ -56,7 +56,7 @@ BLOCKS = {
                     '(also populates HighRes)',
         requires=['core']),
     'classifier': dict(
-        description='RGC classifier: Baden16TracesV2 (moving bar features from OsDsIndexes), ClassifierV2, '
+        description='RGC classifier: Baden16TracesV3 (moving bar features from OsDsIndexes), ClassifierV2, '
                     'CelltypeAssignmentV2',
         requires=['basic']),
     'rf_sta': dict(

@@ -4,7 +4,7 @@ from djimaging.tables import classifier_v2
 
 # RGC classifier
 @schema
-class Baden16TracesV2(classifier_v2.Baden16TracesV2Template):
+class Baden16TracesV3(classifier_v2.Baden16TracesV3Template):
     _stim_name_chirp = 'gChirp'
     _stim_name_bar = 'movingbar'
 
@@ -22,6 +22,6 @@ class ClassifierV2(classifier_v2.ClassifierV2Template):
 @schema
 class CelltypeAssignmentV2(classifier_v2.CelltypeAssignmentV2Template):
     classifier_table = ClassifierV2
-    baden_trace_table = Baden16TracesV2
+    baden_trace_table = Baden16TracesV3
     field_table = Field
     roi_table = Roi

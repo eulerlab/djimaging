@@ -201,7 +201,7 @@ class CelltypeAssignmentV2Template(dj.Computed):
         roi_ids = [tuple(k[a] for a in self.roi_table.primary_key) for k in roi_keys]
         if len(set(roi_ids)) < len(roi_ids):
             raise ValueError(
-                "Some ROIs have several Baden16TracesV2 entries (e.g. several preprocess_id of the moving bar). "
+                "Some ROIs have several baden_trace_table entries (e.g. several preprocess_id of the moving bar). "
                 "Set CelltypeAssignmentV2._baden_trace_restriction, e.g. to dict(preprocess_id=1).")
 
         if len(roi_keys) > 0:

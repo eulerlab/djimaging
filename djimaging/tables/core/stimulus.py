@@ -401,7 +401,7 @@ class StimulusTemplate(dj.Manual):
                 Default is 5 frames at 7.8125 Hz. None disables it. Without it, slow drift shared by the
                 consecutive opposite directions biases OsDsIndexes towards orientation selectivity.
             trigger_delay: Snippets start this long (s) after each trigger, stored as `stim_dict['trigger_delay']`.
-                Default is 4 frames at 7.8125 Hz as in Baden et al. 2016. The RGC classifier (Baden16TracesV2)
+                Default is 4 frames at 7.8125 Hz as in Baden et al. 2016. The RGC classifier (Baden16TracesV3)
                 expects the moving bar time component to be aligned like this, so changing it misaligns the bar
                 response in the classifier. None: no delay (snippets start at the trigger).
             bardx: Bar width in micrometers.

@@ -173,7 +173,7 @@ Instead of copying a fixed schema, <code>make_project.py</code> assembles the sc
 | `basic`      | ChirpQI, ChirpFeatures, OsDsIndexes                                                     | `core`   |
 | `location`   | OpticDisk, RelativeFieldLocation, RetinalFieldLocation                                  | `core`   |
 | `highres`    | HighResAlignment (shift and match of the HighRes scan vs. the ROI mask; populates HighRes) | `core` |
-| `classifier` | Baden16TracesV2, ClassifierV2, CelltypeAssignmentV2                                     | `basic`  |
+| `classifier` | Baden16TracesV3, ClassifierV2, CelltypeAssignmentV2                                     | `basic`  |
 | `rf_sta`     | FastSta, SplitRF, FitGauss2DRF, FitDoG2DRF                                              | `core`   |
 | `rf_glm`     | RfGlm, SplitRfGlm, FitGauss2DRfGlm, FitDoG2DRfGlm                                       | `core`   |
 | `stimulator` | Stimulator, ExperimentStimulator, ImagingSetup, ExperimentImagingSetup (before Field)  | `core`   |
@@ -188,7 +188,7 @@ The `classifier` block reads the moving bar features of the RGC classifier (time
 DS/OS index as resultant vector length, permutation test). They match the training data of the classifier only with
 the per-trial snippet baseline of Baden et al. 2016 (`snippet_base_dt` in `Stimulus`: 5 x 0.128 s for the moving bar,
 8 x 0.128 s for the chirp; the defaults of `add_movingbar` and `add_chirp`), `OsDsIndexes._n_shuffles >= 1000` and
-moving bar snippets at 7.8125 Hz; `Baden16TracesV2` checks this. Without the per-trial baseline, slow drift shared by the
+moving bar snippets at 7.8125 Hz; `Baden16TracesV3` checks this. Without the per-trial baseline, slow drift shared by the
 consecutive opposite directions of the moving bar inflates orientation selectivity.
 
 The `stimulator` blocks hold all setup-dependent parameters, per setup and period and assigned to each experiment:

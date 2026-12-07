@@ -168,8 +168,8 @@ def test_tutorial_pipeline(tutorial_schema, tutorial_data_dir, dj_test_stores):
     assert np.all(np.isfinite((tutorial_schema.OsDsIndexes() & experiment_key).to_arrays("os_index")))
 
     with numpy_seed(42):
-        tutorial_schema.Baden16TracesV2().populate(experiment_key, display_progress=False)
-    baden_traces = (tutorial_schema.Baden16TracesV2() & experiment_key).to_dicts()
+        tutorial_schema.Baden16TracesV3().populate(experiment_key, display_progress=False)
+    baden_traces = (tutorial_schema.Baden16TracesV3() & experiment_key).to_dicts()
     assert len(baden_traces) == 2
 
     # Exercise classifier loading and population with a model trained in this environment.

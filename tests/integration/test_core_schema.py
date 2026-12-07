@@ -12,7 +12,7 @@ pytestmark = pytest.mark.skipif(
 def test_all_tutorial_tables_initialize(tutorial_schema):
     tables = tutorial_schema.schema.list_tables()
     assert tables
-    for name in ("ClassifierV2", "Baden16TracesV2", "CelltypeAssignmentV2"):
+    for name in ("ClassifierV2", "Baden16TracesV3", "CelltypeAssignmentV2"):
         assert getattr(tutorial_schema, name).table_name in tables
 
 

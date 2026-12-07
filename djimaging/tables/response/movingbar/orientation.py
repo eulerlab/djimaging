@@ -6,7 +6,7 @@ DS and OS indexes are the (bin-spacing corrected) resultant lengths of the SVD t
 The snippets need the per-trial baseline of Baden et al. 2016 (Stimulus.snippet_base_dt = 5 * 0.128 s,
 the default of Stimulus.add_movingbar): without it, slow drift shared by consecutive opposite directions
 inflates orientation selectivity.
-The classifier (Baden16TracesV2) reads time_component and ds_pvalue from this table and needs _n_shuffles >= 1000.
+The classifier (Baden16TracesV3) reads time_component and ds_pvalue from this table and needs _n_shuffles >= 1000.
 
 Example usage:
 
