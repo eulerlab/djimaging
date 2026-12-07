@@ -1,6 +1,6 @@
 # Baden et al. 2016 chirp: time base, display and the RGC classifier (v2)
 
-Analysis of 2026-12-04. Offline only: no database access. Nothing in djimaging or all_gcl_v2 was changed.
+Analysis of 2026-12-04 (Q3 and the paper-style recompute on 2026-12-07). Offline only: no database access. Nothing in djimaging or all_gcl_v2 was changed.
 
 **Starting point.** In `all_gcl_v2` (`dji_allgcl2/notebooks/04_analyses.py`), Franke_Baden16 is kept out of the
 classifier for two reasons: it is the training data, and its chirp was displayed slightly differently. For new data,
@@ -20,9 +20,13 @@ questions:
    The correction fits 2014. For 2013 it is 0.3–0.45 s off from the end of the frequency chirp onwards. Inside the
    training set, the two years are shifted against each other by 1 to 3 samples.
 2. No. The Franke-style compression is not in this export. The mat traces are a plain trigger-aligned average at
-   0.128 s per sample, with a per-field offset of under one frame. However, 24 fields do not reproduce from the raw
-   files (cause unknown).
-3. Not done yet. The classifier is now accessible; the analysis is to be run on the cluster (see Q3).
+   0.128 s per sample: whole frames from the trigger frame, **median** over repetitions (as the paper says). With
+   that, 20 of the earlier "24 fields that do not reproduce" do (median r 0.925 over the reproducing fields); they
+   only failed because one bad repetition wrecked the mean. 4 fields remain.
+3. Yes, but they agree with the original types less: out-of-fold cluster accuracy is 0.64 instead of 0.76 over all
+   cells (0.67 in the fields that reproduce), with traces recomputed like the export (frames, median). The first
+   recompute (interpolated, mean) gave 0.55 / 0.62. Time base, year and the `preprocess_chirp_v2` correction change
+   it by at most 1.5 points. The remaining gap is open.
 4. Feasible, by mask overlap. Not done: it needs the database.
 
 ---
@@ -74,7 +78,10 @@ All 129 fields with a fit; `results/fields_summary.csv`, `results/summary.txt`.
   - no other chirp file of the same day fits better (`results/low_r_other_files.txt`);
   - no relabelling of ROIs fits (`scripts/b16_perm.py`).
 
-  So the mat chirp traces of these fields probably come from a recording other than the one on U:. **Open.**
+  **Resolved for 20 of them** (see "Recomputing like the export" below): these fields have a repetition with a
+  large slow deflection, which wrecks the mean over repetitions but not the median that the export used. Still not
+  reproducing: k = 3, 4 (2013-03-12), 22 (2013-04-29 Q6), 36 (2013-06-03 Q4); for these the mat traces may come
+  from another recording. k = 5 (2013-03-12, r 0.44 before) is borderline at 0.39. The `field r` subsets in Q3 still use the old r of `b16_timebase.py`.
 - 2014-09-01 (k = 132–140) has no triggers. This is the day already excluded in `01_setup`.
 - **What `preprocess_chirp_v2` would do to recomputed Baden traces.** It maps Baden sample `b` to light time
   `b − 0.128` s, then stretches samples 80–159 (dt 1/7.5 s). The pipeline also adds the stimulator delay of 27 ms
@@ -151,23 +158,104 @@ year, 30–40 clusters). In samples; + = a feature comes at a higher index in 20
 **Conclusion.** The training data mix two chirp time bases, shifted by 1 to 3 samples in the chirps. No single
 correction can match both. The present one matches 2014.
 
-## Q3: predictions for the recomputed Baden traces (not done)
+## Q3: predictions for the recomputed Baden traces
 
-Script: `scripts/b16_q3.py` (run on the cluster, see below). It writes `results/q3_summary.txt`,
-`results/q3_summary.csv`, `results/q3_predictions.npz` (predicted cluster per model and chirp variant) and
-`<cache>/q3_probs.npz` (all probabilities and the chirp variants). Checks built in: cell order of
-`RGCData_postprocessed.mat` = mat export (`cluster_idx`), training chirp = `chirp_avg / max|chirp_avg|` (exact; the
-training bars likewise = `bar_tc / max|bar_tc|`), features of the training cells = shipped `train_x`. Recomputed
-traces are normalized like the training chirp after subtracting the median of their first 8 samples.
+Script: `scripts/b16_q3.py`, run on the cluster on 2026-12-07 (see below). It writes `results/q3_summary.txt`,
+`results/q3_summary.csv` (both copied here), `results/q3_predictions.npz` (predicted cluster per model and chirp
+variant) and `<cache>/q3_probs.npz` (all probabilities and the chirp variants); the last two are only on the
+cluster. Checks built in, all passed: cell order of `RGCData_postprocessed.mat` = mat export (`cluster_idx`),
+training chirp = `chirp_avg / max|chirp_avg|` (exact; the training bars likewise = `bar_tc / max|bar_tc|`),
+features and labels of the training cells = shipped `train_x` / `train_y`. Recomputed traces are normalized like
+the training chirp after subtracting the median of their first 8 samples.
 
-This needs `Resources/Classifier_v2/rgc_classifier_v2_sklearn_1_7.pkl` (4.1 GB). It is readable now, but too
-large for the laptop (slow share, too little free RAM), so Q3 is to be run on the cluster. What is known from
+### Results
+
+6095 of the 7979 training cells have recomputed traces (2013: 3529, 2014–15: 2566); 1132 of them are in fields
+that do not reproduce (field r < 0.4). Bar features, DS p-value and ROI area always come from the training data.
+Correlation of the chirp variants with the training chirp, median over cells (fields that reproduce):
+`recomp_fit` 0.84 (0.88), `recomp_nominal` 0.83 (0.87), `ppv2_*` 0.67–0.68 (0.75–0.76).
+
+Out-of-fold cluster accuracy vs. `final_idx` (5-fold stratified, seed 0, hyperparameters as shipped; group
+accuracy in brackets):
+
+| Chirp | All (6095) | Reproduce (4963) | Low r (1132) | Reproduce, 2013 | Reproduce, 2014–15 | Cell r > 0.8 (3518) | Same as `mat` prediction |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `mat` (training chirp) | 0.76 (0.79) | 0.76 (0.79) | 0.75 (0.78) | 0.77 | 0.75 | 0.77 (0.80) | – |
+| `recomp_fit` | 0.54 (0.59) | 0.62 (0.68) | 0.19 (0.23) | 0.62 | 0.62 | 0.69 (0.73) | 0.61 |
+| `recomp_nominal` | 0.54 (0.59) | 0.62 (0.67) | 0.18 (0.22) | 0.62 | 0.62 | 0.69 (0.73) | 0.61 |
+| `ppv2_d27` | 0.53 (0.58) | 0.61 (0.66) | 0.17 (0.21) | 0.61 | 0.61 | 0.67 (0.72) | 0.60 |
+| `ppv2_d65`, `ppv2_dfield` | 0.53 (0.58) | 0.61 (0.66) | 0.17 (0.21) | 0.61 | 0.61 | 0.68 (0.72) | 0.59 |
+
+- **This recompute costs about 14 points** (0.76 → 0.62 in the fields that reproduce), and still 8 points in cells
+  with r > 0.8. The out-of-fold models give the same cluster for the recomputed and the original chirp in only
+  61 % of the cells. Most of this comes from processing the traces differently from the export (interpolation,
+  mean over repetitions); see the next section.
+- **The time base does not matter.** Per-field fitted and nominal time base give the same accuracy, and so do
+  2013 and 2014–15 (0.62 each). The two display timings of the training data (Q1) are not visible here.
+- **`preprocess_chirp_v2` costs about 1.5 points** on these old data, although it lowers the correlation with the
+  training chirp from 0.88 to 0.75. The delay (27 ms, 65 ms or the measured per-field latency) makes no difference.
+- **Fields that do not reproduce** are near chance (0.18) here; with the median over repetitions most of them
+  reproduce (next section).
+- **The shipped model is not usable for this comparison.** It is in-sample: 0.994 on `mat`, and 0.78 on the
+  recomputed chirp in the fields that reproduce, because it recognizes the cells from their unchanged bar, DS and
+  area features.
+- Caveat: `final_idx` was assigned on the mat traces, so any difference in the traces lowers the agreement; it does
+  not say which version is more correct.
+
+### Recomputing like the export (`b16_paper.py`)
+
+Baden et al. 2016, Methods: "we de-trended the Ca2+ traces by high-pass filtering above ~0.1Hz. […] we then
+subtracted the baseline (median of first eight samples), computed the median activity r(t) across stimulus
+repetitions […] and normalized it such that max(|r(t)|) = 1." The first recompute (`b16_timebase.py`) used a
+Savitzky–Golay detrend (60 s), interpolation at line-precise times and the mean. `scripts/b16_paper.py` recomputes
+all fields with every combination of
+
+- detrend: `sg60` (as before), `hp` (0.1 Hz, Butterworth order 2, zero phase: the paper taken literally), `hpc`
+  (0.01 Hz, Butterworth order 1, causal; best of a sweep over 0.005–0.05 Hz, order 1/2, zero phase / causal,
+  SG 20–300 s and linear detrend on fields 8, 58, 78, 94);
+- sampling: `interp` (at the fitted time base, as before) or `frames` (249 whole frames from the trigger frame plus
+  an integer shift fitted per field; no interpolation);
+- average over repetitions: `mean` or `median` (baseline subtracted per repetition, then max |x| = 1);
+
+then reruns the out-of-fold classification (600 trees, as in Q3). Results in `results/paper_summary.txt` / `.csv`.
+
+| Variant | r with `chirp_avg`, median (reproducing fields) | OOF cluster acc., all 6095 | Reproduce (4963) | Low r (1132) | Same as `mat` prediction |
+| --- | --- | --- | --- | --- | --- |
+| `mat` | – | 0.76 (0.79) | 0.76 (0.79) | 0.75 (0.78) | – |
+| `sg60_interp_mean` (first recompute) | 0.84 (0.88) | 0.55 (0.60) | 0.64 (0.69) | 0.19 (0.23) | 0.63 |
+| `sg60_interp_median` | 0.87 (0.88) | 0.64 (0.68) | 0.66 (0.71) | 0.53 (0.57) | 0.74 |
+| `sg60_frames_mean` | 0.88 (0.91) | 0.57 (0.61) | 0.65 (0.70) | 0.18 (0.22) | 0.64 |
+| **`sg60_frames_median`** | **0.91 (0.925)** | **0.64 (0.68)** | **0.67 (0.71)** | **0.52 (0.56)** | **0.75** |
+| `hp_frames_median` (paper literally) | 0.76 (0.76) | 0.35 (0.41) | 0.35 (0.41) | 0.34 (0.39) | 0.40 |
+| `hpc_frames_median` | 0.91 (0.92) | 0.59 (0.64) | 0.61 (0.67) | 0.51 (0.55) | 0.69 |
+
+Group accuracy in brackets. "Low r" = the old field r < 0.4 of `b16_timebase.py`; it mixes the 20 fields that now
+reproduce with the 4 that do not. (The `sg60_interp_mean` rerun here gives 0.64 instead of 0.62 in the reproducing
+fields; it differs from Q3's `recomp_fit` only in the repetition cut and the averaging grid.)
+
+- **Median over repetitions**, as in the paper. In most fields it changes little, but 20 of the 24 low-r fields go
+  from r < 0.4 to 0.66–0.98: one repetition with a large slow deflection wrecks their mean.
+- **Whole frames from the trigger frame** fit better than interpolation in every field and variant; the fitted frame
+  shift is 0 in all 129 fields. Igor cut the snippets at the trigger frame, as in the BC procedure
+  (`imaging_2p_data/FrankeBCs2017/Procedures/GluSnFr_chirps.ipf`).
+- **Detrending.** The paper's "~0.1 Hz" taken literally as a steep filter is clearly wrong (r 0.76, accuracy 0.35).
+  A weak detrend fits: SG 60 s and a causal first-order 0.01 Hz high-pass both reach r ≈ 0.92; SG 60 s classifies
+  better.
+- **Remaining gap:** 0.67 vs. 0.76 in the reproducing fields, at r ≈ 0.92. Candidates: the exact Igor detrend, ROI
+  averaging, how the classifier's chirp projection reacts to small differences. Igor procedures of the 2016 RGC data
+  would settle the processing; not found yet (`ret2p-matlab` starts from Igor's per-repetition snippets and does
+  not show the detrend).
+
+### Classifier background
+
+`Resources/Classifier_v2/rgc_classifier_v2_sklearn_1_7.pkl` (4.1 GB) is too large for the laptop (slow share, too
+little free RAM), so Q3 was run on the cluster. What is known from
 `Resources/Classifier_v2/dev_new_classifier.ipynb`:
 
 - **Training data.** `RGCData_postprocessed.mat` (`data.chirp.traces`, `data.ds.tc`, `data.ds.dP`,
   `data.info.area2d`, labels `data.info.final_idx`), read by `djimaging.utils.baden16_utils.load_baden_data`. It has
-  the same 11210 cells as `BadenEtAl_RGCs_2016_v1.mat`; the classifier uses the 7979 with `final_idx > 0` and
-  (bar QI > 0.6 or chirp QI > 0.45). To check: same cell order, and chirp traces equal to `chirp_avg`.
+  the same 11210 cells as `BadenEtAl_RGCs_2016_v1.mat`, in the same order; the classifier uses the 7979 with
+  `final_idx > 0` and (bar QI > 0.6 or chirp QI > 0.45).
 - **Features.** `extract_features`: chirp (249 samples, max abs 1, baseline median 0) projected on
   `chirp_feats.npz` (20 features), bar time component (32 samples, max abs 1) on `bar_feats.npz` (8), DS p-value,
   ROI area.
@@ -179,17 +267,17 @@ large for the laptop (slow share, too little free RAM), so Q3 is to be run on th
 - `U:\Resources\Classifier` (`/gpfs01/euler/data/Resources/Classifier`) holds the older classifier work (v1, data,
   rebuttal, data sharing). It should answer open questions here; not yet looked through.
 
-Plan (bar features, DS p-value and ROI area always from `RGCData_postprocessed.mat`; shipped model and out-of-fold
-predictions; agreement with `final_idx` at cluster and group level, overall, by year, and for the fields that
-reproduce vs. the 24 that do not):
+Chirp variants in `b16_q3.py`:
 
-1. Original chirp: sanity check of the features (expected ~0.99 in-sample, ~0.76 out-of-fold).
-2. Recomputed chirp at the per-field fitted time base (`recomputed_at_mat_times` in `data/fields/*.pkl`): the
-   effect of re-extraction alone.
-3. Recomputed chirp at the nominal time base (sample i at trigger time 0.128·i): adds the per-field offset.
-4. Recomputed chirp through `preprocess_chirp_v2` (emulated on the rep-averaged trace `A`: baseline = median of the
-   first 1.024 s, sampled at 7.8125 Hz, max abs 1, read at trigger time `b − 0.128 + delay`), with the table delay
-   of 27 ms and with the measured ~65 ms: the effect of the new-data correction on old data.
+1. `mat`: original chirp, the sanity check of the features.
+2. `recomp_fit`: recomputed chirp at the per-field fitted time base (`recomputed_at_mat_times` in
+   `data/fields/*.pkl`): the effect of re-extraction alone.
+3. `recomp_nominal`: recomputed chirp at the nominal time base (sample i at trigger time 0.128·i): adds the
+   per-field offset.
+4. `ppv2_d27`, `ppv2_d65`, `ppv2_dfield`: recomputed chirp through `preprocess_chirp_v2` (emulated on the
+   rep-averaged trace `A`: baseline = median of the first 1.024 s, sampled at 7.8125 Hz, max abs 1, read at trigger
+   time `b − 0.128 + delay`), with the table delay of 27 ms, the measured ~65 ms, and each field's measured latency:
+   the effect of the new-data correction on old data.
 
 ## Q4: Baden types on our ROIs (not done)
 
@@ -206,8 +294,10 @@ Alternative (a design decision, not a fix): use the mat masks as the Franke_Bade
 ## Open points
 
 - Should the classifier's chirp correction be changed (e.g. one fitted to the mean time base, or to 2013 / 2014
-  separately)? Decide after Q3.
-- The 24 fields that do not reproduce: where do their mat chirp traces come from?
+  separately)? Q3 says it would gain little: time base and delay change the accuracy by at most 1.5 points.
+- Why do recomputed traces still lose 9 points of accuracy (0.67 vs. 0.76) in fields that reproduce, even when
+  processed like the export (exact Igor detrend, ROI averaging)? Igor procedures of the 2016 RGC data would help.
+- The 4 fields that still do not reproduce (k = 3, 4, 22, 36; k = 5 borderline): where do their mat chirp traces come from?
 - Gamma of the 2013 vs. 2014 RGC recordings (0.36 vs. 0.16 mid-gray), against the notes.
 - Stimulator delay of setup 2 before 2016-04-25: 27 ms in the table, about 65 ms measured. This also affects
   `Presentation` of Franke_Baden16.
@@ -223,14 +313,15 @@ Alternative (a design decision, not a fix): use the mat masks as the Franke_Bade
 | `scripts/b16_timebase.py` | Main per-field analysis (above). `python b16_timebase.py all` or `… 3,4,22`; skips fields whose `data/fields/<k>.pkl` exists. About 30 s per field over the network; 4 processes in parallel used about 35 min. (A first parallel run hit MemoryErrors in 3 fields, which were rerun.) |
 | `scripts/b16_summary.py` | `python b16_summary.py <data dir>` → `fields_summary.csv`, `cell_r.npy`, printed summary. |
 | `scripts/b16_q3.py` | Q3: shipped and out-of-fold classifier predictions for the original and recomputed chirps (variants in the docstring). |
+| `scripts/b16_paper.py` | Recompute like the export (detrend × sampling × average variants, `traces`) and out-of-fold classification per variant (`classify`). |
 | `scripts/b16_q1.py` | Mapping error of `preprocess_chirp_v2` vs. the display model (Q1). |
 | `scripts/b16_yearlag.py` | 2013 vs. 2014/15 lag within clusters, plus the model prediction. |
 | `scripts/b16_display_fit.py` | Display-model fit (QDS2 470 vs. exact 480 frames) to the artifact. |
 | `scripts/b16_frames.py`, `b16_segments.py`, `b16_plot_frames.py` | Frame-resolved artifact, segment boundaries, figure. |
 | `scripts/b16_lowr.py`, `b16_shift.py`, `b16_perm.py` | Checks of the fields that do not reproduce (other files, mask shift / orientation, relabelling). |
 | `scripts/chirp_files.py`, `inspect_mat.py`, `b16_look.py`, `clf_look.py` | Small inspection helpers. |
-| `results/` | `fields_summary.csv`, `summary.txt`, `field_run_log.txt`, `q1_mapping_error.txt`, `year_lag_2013_vs_2014.txt`, `low_r_*.txt`, `cell_r.npy`, `frames_2013_vs_2014.png` |
-| `data/` (git-ignored, 1.3 GB) | `b16.npz`; `fields/<k>.pkl` per mat field (k = 0-based, field k + 1). Each pickle holds the fit, per-cell r, cell indices, the recomputed traces on the 2 ms grid (`A`) and at the mat times, the triggers, the orientation, and the artifact info incl. the rep-averaged artifact. |
+| `results/` | `fields_summary.csv`, `summary.txt`, `field_run_log.txt`, `q1_mapping_error.txt`, `year_lag_2013_vs_2014.txt`, `q3_summary.txt`, `q3_summary.csv`, `paper_summary.txt`, `paper_summary.csv`, `low_r_*.txt`, `cell_r.npy`, `frames_2013_vs_2014.png` |
+| `data/` (git-ignored, 1.3 GB) | `b16.npz`; `fields/<k>.pkl` per mat field (k = 0-based, field k + 1). Each pickle holds the fit, per-cell r, cell indices, the recomputed traces on the 2 ms grid (`A`) and at the mat times, the triggers, the orientation, and the artifact info incl. the rep-averaged artifact. `paper_fields/<k>.pkl` (from `b16_paper.py traces`): per variant the traces at the 249 mat samples and per-cell r, the fitted frame shifts. |
 
 Run the scripts with the djimaging venv (`uv run --no-sync python …`). They need a checkout of
 `djimaging-all_gcl_v2` (added to `sys.path`) and read access to the raw data. All paths are in
@@ -253,6 +344,14 @@ uv run --no-sync python scripts/b16_cache.py "$B16_MAT" "${B16_CACHE_DIR:-data}/
 uv run --no-sync python scripts/b16_timebase.py all                  # <cache>/fields/<k>.pkl; skips existing ones
 uv run --no-sync python scripts/b16_summary.py
 uv run --no-sync python scripts/b16_q3.py --n-jobs 16      # Q3; ~16 GB RAM (shipped model + one fold model)
+```
+
+`b16_paper.py` needs no shipped model and runs on the laptop (traces about 10 s per field, 4 workers; classify a
+few minutes):
+
+```bash
+uv run --no-sync python scripts/b16_paper.py traces all --workers 4   # <cache>/paper_fields/<k>.pkl
+uv run --no-sync python scripts/b16_paper.py classify                  # results/paper_summary.txt / .csv
 ```
 
 `b16_q3.py --skip-shipped --n-estimators 20` is a quick test without the 4.1 GB model (out-of-fold only).
