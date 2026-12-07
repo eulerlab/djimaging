@@ -62,7 +62,6 @@ class FitDoG2DRfGlm(receptivefield.FitDoG2DRFTemplate):
 """
 
 import os
-import shutil
 import tempfile
 from abc import abstractmethod
 
@@ -91,14 +90,24 @@ class _MemmappedArrays(dict):
 
     Worker processes open memory-mapped arrays by file name instead of receiving a copy.
     """
-    _folder = None
+    _folder = None  # Set only by from_arrays: a new folder from tempfile.mkdtemp
+    _files = ()  # The files written by from_arrays
 
     def __del__(self):
         # Release the memory maps before deleting their files: Windows cannot delete mapped files.
-        folder = self._folder
+        folder, files = self._folder, self._files
         self.clear()
+        # Delete only the files written by from_arrays, then the folder only if it is empty: nothing else is removed
+        for file in files:
+            try:
+                os.remove(file)
+            except OSError:
+                pass
         if folder is not None:
-            shutil.rmtree(folder, ignore_errors=True)
+            try:
+                os.rmdir(folder)
+            except OSError:
+                pass
 
     def __reduce__(self):
         # Copies (e.g. in worker processes) are plain dicts, so that they do not delete the files.
@@ -109,10 +118,12 @@ class _MemmappedArrays(dict):
         folder = tempfile.mkdtemp(prefix=prefix)
         obj = cls()
         obj._folder = folder
+        obj._files = []
         for i, (k1, arrays_k1) in enumerate(arrays.items()):
             obj[k1] = dict()
             for j, (k2, array) in enumerate(arrays_k1.items()):
                 file = os.path.join(folder, f'{i}_{j}.npy')
+                obj._files.append(file)
                 np.save(file, array)
                 obj[k1][k2] = np.load(file, mmap_mode='r')
         return obj

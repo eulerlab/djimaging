@@ -91,6 +91,22 @@ def test_memmapped_arrays_survive_pickling_to_workers():
     np.testing.assert_array_equal(obj[1]['a'], np.arange(5.))
 
 
+def test_memmapped_arrays_delete_only_their_own_files():
+    """Cleanup removes only the files it wrote; a foreign file keeps the folder (no recursive delete)."""
+    obj = _MemmappedArrays.from_arrays({1: dict(a=np.arange(5.))})
+    folder = os.path.dirname(obj[1]['a'].filename)
+    foreign = os.path.join(folder, 'foreign.txt')
+    with open(foreign, 'w') as f:
+        f.write('keep')
+    del obj
+    gc.collect()
+    try:
+        assert os.listdir(folder) == ['foreign.txt']
+    finally:
+        os.remove(foreign)
+        os.rmdir(folder)
+
+
 # RfGlmParams
 def test_other_params_dict_default_is_updated_not_replaced():
     default = RfGlmParamsTemplate.get_other_params_dict_default()
