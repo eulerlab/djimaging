@@ -273,8 +273,10 @@ class CascadeSpikesTemplate(dj.Computed):
             # One job per set of CascadeTraces that differ only in roi_id: all ROIs of a presentation are predicted
             # together. Taken from CascadeTraces (not Presentation), so that extra primary attributes of Traces, e.g.
             # motion_params_id in motion mode, are part of the key.
+            # dj.U(...).aggr, not dj.U(...) & table: DataJoint 2 drops the DISTINCT of the latter in a join, which
+            # would give one job per ROI.
             pk = [k for k in self.cascadetraces_table().primary_key if k != 'roi_id']
-            return (dj.U(*pk) & self.cascadetraces_table()) * self.cascade_params_table().proj()
+            return dj.U(*pk).aggr(self.cascadetraces_table()) * self.cascade_params_table().proj()
         except (AttributeError, TypeError):
             return None
 

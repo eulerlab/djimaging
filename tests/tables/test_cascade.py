@@ -282,7 +282,7 @@ def test_cascade_spikes_key_source_one_job_per_presentation_incl_extra_trace_key
         def __init__(self, *attrs):
             calls.append(attrs)
 
-        def __and__(self, other):
+        def aggr(self, group):
             return self
 
         def __mul__(self, other):
