@@ -171,18 +171,23 @@ def test_file_info_default_condition_for_files_without_condition(tmp_path):
     assert dict(zip(df['stimulus'], df['cond1'])) == {'chirp': 'C1', 'MB': 'control'}
 
 
-@pytest.mark.parametrize('loc, attrs, column, default', [
-    ('region_loc', dict(), 'region', 'N/A'),
-    ('cond2_loc', dict(incl_cond2=True), 'cond2', 'control'),
-])
-def test_file_info_defaults_when_location_not_set(tmp_path, loc, attrs, column, default):
-    """UserInfo allows region_loc / condX_loc = NULL: the column is missing and gets its default for all files."""
+def test_file_info_default_condition_when_location_not_set(tmp_path):
+    """UserInfo allows condX_loc = NULL: the column is missing and all files get the default condition."""
     header_path = tmp_path / 'exp'
     _touch(header_path / 'Pre', 'SMP_M1_LR_GCL1_chirp.h5', 'SMP_M1_LR_GCL1_MB.h5')
-    user_row = {**USER_ROW, loc: None}
-    df = _fake_field(header_path=str(header_path), user_row=user_row, **attrs).load_exp_file_info_df(EXP_KEY)
+    user_row = {**USER_ROW, 'cond2_loc': None}
+    df = _fake_field(header_path=str(header_path), user_row=user_row, incl_cond2=True).load_exp_file_info_df(EXP_KEY)
     assert len(df) == 2
-    assert set(df[column]) == {default}
+    assert set(df['cond2']) == {'control'}
+
+
+def test_file_info_incl_region_without_region_loc_raises(tmp_path):
+    """incl_region with region_loc = NULL is a misconfiguration: no 'N/A' region for all files."""
+    header_path = tmp_path / 'exp'
+    _touch(header_path / 'Pre', 'SMP_M1_LR_GCL1_chirp.h5')
+    user_row = {**USER_ROW, 'region_loc': None}
+    with pytest.raises(ValueError, match='region_loc'):
+        _fake_field(header_path=str(header_path), user_row=user_row).load_exp_file_info_df(EXP_KEY)
 
 
 def test_file_info_lower_case_conds(tmp_path):
@@ -478,10 +483,18 @@ def test_rescan_filesystem_iterates_restricted_key_source():
     assert [c[0]['exp_num'] for c in calls] == [1, 2]
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: rescan_filesystem ignores its allow_user_input argument")
 def test_rescan_filesystem_forwards_allow_user_input():
     fake = _fake_field()
     fake.key_source = FilterRel(rows=[dict(EXP_KEY)])
     calls = _recording_calls(fake)
     fake.rescan_filesystem(allow_user_input=True)
     assert calls[0][1].get('allow_user_input') is True
+
+
+def test_rescan_filesystem_does_not_prompt_by_default():
+    """Default False: non-interactive scripts must not hit input() (EOFError) on a corrupt file."""
+    fake = _fake_field()
+    fake.key_source = FilterRel(rows=[dict(EXP_KEY)])
+    calls = _recording_calls(fake)
+    fake.rescan_filesystem()
+    assert calls[0][1].get('allow_user_input') is False

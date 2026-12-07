@@ -192,7 +192,10 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
 
             file_info_df = file_info_df.sort_values('mask_order', ascending=True)
 
-            # Set defaults (the column is missing if its location in UserInfo is NULL)
+            # Set defaults (a condition column is missing if its location in UserInfo is NULL)
+            if self.incl_region and 'region' not in file_info_df:
+                raise ValueError(f"incl_region is set, but UserInfo.region_loc is NULL for {exp_key}: "
+                                 f"set region_loc or incl_region = False")
             for name, default in dict(cond1='control', cond2='control', cond3='control', region='N/A').items():
                 if getattr(self, f'incl_{name}'):
                     file_info_df[name] = file_info_df[name].fillna(default) if name in file_info_df else default
@@ -217,7 +220,7 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
             allow_user_input=False)
 
     def rescan_filesystem(self, restrictions: dict = None, verboselvl: int = 0, suppress_errors: bool = False,
-                          allow_user_input: bool = True, restr_headers: Optional[list] = None) -> None:
+                          allow_user_input: bool = False, restr_headers: Optional[list] = None) -> None:
         """Scan filesystem for new fields and add them to the database.
 
         Parameters
@@ -230,7 +233,7 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
         suppress_errors : bool, optional
             If True, print errors instead of raising. Default is False.
         allow_user_input : bool, optional
-            If True, prompt user when a file fails to load. Default is True.
+            If True, prompt user when a file fails to load (needs an interactive session). Default is False.
         restr_headers : list | None, optional
             If provided, only process header paths in this list. Default is None.
         """
@@ -239,7 +242,8 @@ class FieldTemplate(RecordingSetupMixin, dj.Computed):
 
         for key in (self.key_source & restrictions):
             self._add_entries(
-                key, restr_headers=restr_headers, only_new=True, verboselvl=verboselvl, suppress_errors=suppress_errors)
+                key, restr_headers=restr_headers, only_new=True, verboselvl=verboselvl, suppress_errors=suppress_errors,
+                allow_user_input=allow_user_input)
 
     def _add_entries(
             self,
