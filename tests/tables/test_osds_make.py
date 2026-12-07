@@ -54,3 +54,22 @@ def test_osds_make_warns_without_trial_baseline():
     table = _osds_table(_snippets(lambda d: 1 + 0.8 * np.cos(d)), snippet_base_dt=None)
     with pytest.warns(UserWarning, match='snippet_base_dt'):
         table.make(dict(roi_id=1, stim_name='movingbar'))
+
+
+@pytest.mark.parametrize('value', [0., 2.5])
+def test_osds_make_pvalues_are_one_for_flat_snippets(value):
+    """All trials equal (all-zero or constant snippets): every shuffle ties with the data, so p = 1, not 0."""
+    table = _osds_table(np.full((32, 3 * DIRECTIONS_DEG.size), value))
+    with np.errstate(all='ignore'):
+        table.make(dict(roi_id=1))
+    entry = table.inserted[0]
+    assert entry['ds_pvalue'] == 1. and entry['os_pvalue'] == 1.
+
+
+def test_compute_null_dist_unchanged_for_tuned_responses():
+    """The tie rule only applies to equal trials: tuned responses keep the strict-> p-value."""
+    from djimaging.tables.response.movingbar.orientation_utils import compute_null_dist
+    dirs = np.deg2rad(DIRECTIONS_DEG)
+    counts = 1 + 0.8 * np.cos(dirs)[None, :] + np.random.default_rng(0).normal(0, 0.3, (3, dirs.size))
+    p, q, qdistr = compute_null_dist(dirs, counts, 1, iters=200, seed=1)
+    assert p == np.mean(qdistr > q) and p < 1
