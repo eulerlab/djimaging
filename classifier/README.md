@@ -29,6 +29,10 @@ questions:
    it by at most 1.5 points. The remaining gap is open.
 4. Feasible, by mask overlap. Not done: it needs the database.
 
+**Consequence for the pipeline** (2026-12-07): `Baden16TracesV3` replaces `Baden16TracesV2` in djimaging and
+all_gcl_v2. It takes the median over chirp repetitions, and reproduces the training chirps for the Baden 2016
+recordings themselves (see "Pipeline: Baden16TracesV3" below).
+
 ---
 
 ## Data and method
@@ -291,10 +295,55 @@ This needs the database, or the corrected mask files of all_gcl_v2. Neither is o
 Alternative (a design decision, not a fix): use the mat masks as the Franke_Baden16 masks, so that `roi_id` equals
 `cell_id[:, 6]` directly.
 
+## Pipeline: Baden16TracesV3
+
+`djimaging/tables/classifier_v2/baden16_traces_v3.py` (djimaging be221a5; all_gcl_v2 1a9998c). V2 is kept as a
+template but no longer used in the example schemas, the `classifier` block or all_gcl_v2. Two modes, chosen per row
+by `_baden16_restriction` (all_gcl_v2: `experimenter='Franke_Baden16'`) and stored in `preproc_mode`:
+
+| | `new` (`preprocess_chirp_v3`) | `baden16` (`preprocess_chirp_baden16`) |
+| --- | --- | --- |
+| For | recordings with the modern QDSpy chirp | the Baden et al. 2016 recordings (training data) |
+| Detrend | Savitzky–Golay 60 s, order 3 (as V2) | same |
+| Repetitions | cut at the triggers in light time (stimulator delay included), resampled at 7.8125 Hz | 249 whole frames from the frame that contains the raw trigger (stimulator delay removed again; needs 7.8125 Hz) |
+| Baseline | median of the first 8 × 0.128 s, per repetition | median of the first 8 samples, per repetition |
+| Average | **median** over repetitions (V2: mean) | **median** over repetitions |
+| Time mapping | as V2: read at `baden16like_times − 0.128 s` (fitted to the 2014–15 display, Q1) | none: the training stimulus |
+| Normalization | max \|x\| = 1 | same |
+
+Decisions:
+
+- New data keep the 2014–15 time base of V2 (not the training-set mix): Q3 showed that the time base changes the
+  accuracy by at most 1.5 points.
+- New data are interpolated, not snapped to frames: snapping gained only ~0.5 points on Baden data and is not defined
+  for other frame rates.
+- Franke_Baden16 gets cell types from the shipped classifier. They are **in-sample** (the model was refit on all
+  training cells) and not comparable to other datasets; the original Baden labels are not carried over (Q4 not done).
+- Because the `baden16` mode removes the stimulator delay again, the 27 vs. 65 ms question (open points) does not
+  affect these chirps.
+
+Check on the raw files (scratch script, the functions applied to ROI traces of the `.smp` files with the mat masks,
+triggers + 27 ms as stored by `Presentation`), median r with `chirp_avg` per field:
+
+| Field | `baden16` | `b16_paper` `sg60_frames_median` | `new` (V3) | V2 |
+| --- | --- | --- | --- | --- |
+| 8 | 0.914 | 0.914 | 0.685 | 0.714 |
+| 58 (one bad repetition) | 0.849 | 0.849 | 0.654 | 0.368 |
+| 78 | 0.895 | 0.899 | 0.758 | 0.741 |
+| 94 | 0.948 | 0.947 | 0.834 | 0.847 |
+| 23 (formerly low r) | 0.783 | 0.782 | 0.319 | 0.093 |
+| 22 (does not reproduce) | 0.168 | 0.168 | 0.165 | 0.074 |
+
+The `baden16` mode reproduces `b16_paper.py`. On Baden data the `new` mode is necessarily worse (it maps the modern
+stimulus timing); against V2 it is much more robust to a bad repetition and 0.01–0.03 lower in clean fields (the
+median of 5 repetitions is slightly noisier than the mean). The gain on modern data is not measured yet. Unit tests:
+`tests/tables/test_baden16_traces_v3.py`.
+
 ## Open points
 
-- Should the classifier's chirp correction be changed (e.g. one fitted to the mean time base, or to 2013 / 2014
-  separately)? Q3 says it would gain little: time base and delay change the accuracy by at most 1.5 points.
+- Chirp time mapping for new data: kept at 2014–15 in `Baden16TracesV3` (Q3: at most 1.5 points to gain).
+- Does the median over repetitions (V3) improve the classification of modern data? Compare V2 and V3 predictions on
+  all_gcl_v2 (needs the database).
 - Why do recomputed traces still lose 9 points of accuracy (0.67 vs. 0.76) in fields that reproduce, even when
   processed like the export (exact Igor detrend, ROI averaging)? Igor procedures of the 2016 RGC data would help.
 - The 4 fields that still do not reproduce (k = 3, 4, 22, 36; k = 5 borderline): where do their mat chirp traces come from?
