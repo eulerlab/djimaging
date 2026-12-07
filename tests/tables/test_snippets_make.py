@@ -142,14 +142,13 @@ def test_make_pad_trace_snippets_include_first_sample_of_next_repetition():
     assert row['droppedlastrep_flag'] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="BUG?: with _pad_trace=True a complete last repetition is dropped when the "
-                                       "trace ends exactly at its end (only the padding sample is missing)")
-def test_make_pad_trace_keeps_complete_last_repetition():
-    # Same trace as without padding (test_make_cuts_one_snippet_per_repetition): all 3 repetitions are complete
+def test_make_pad_trace_drops_last_repetition_without_padding_sample():
+    """Decided behaviour (2026-12-07): with _pad_trace=True every snippet needs the padding sample of the next
+    repetition, so a last repetition that ends exactly at the trace end is dropped (all snippets equally long)."""
     row = _make(n=60, pad_trace=True)
-    assert row['snippets'].shape[1] == 3
-    assert row['droppedlastrep_flag'] == 0
-    np.testing.assert_array_equal(row['snippets'][:20, 2], np.arange(40, 60))
+    assert row['snippets'].shape[1] == 2
+    assert row['droppedlastrep_flag'] == 1
+    np.testing.assert_array_equal(row['snippets'][:21, 1], np.arange(20, 41))
 
 
 def test_make_matches_cellviz_trial_cutting():
