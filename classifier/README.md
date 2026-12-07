@@ -339,9 +339,51 @@ stimulus timing); against V2 it is much more robust to a bad repetition and 0.01
 median of 5 repetitions is slightly noisier than the mean). The gain on modern data is not measured yet. Unit tests:
 `tests/tables/test_baden16_traces_v3.py`.
 
+## New data: type distribution in all_gcl_v2
+
+First `CelltypeAssignmentV2` run with `Baden16TracesV3` (2026-12-07, all experimenters except Franke_Baden16).
+Several groups were far more frequent than in Baden (e.g. G17, G32, G38 about twice their share, G14, G43 also above;
+G42, G31, G12 below). Share of the three largest excess groups:
+
+| Subset of the new ROIs | n share | G17 | G32 | G38 |
+| --- | --- | --- | --- | --- |
+| Baden typed cells (7982) | – | 5.5 % | 2.6 % | 5.2 % |
+| all | 100 % | 8.8 % | 8.2 % | 11.5 % |
+| `prob_cluster` ≥ 0.8 | – | 4.8 % | 17.3 % | 4.6 % |
+| QI filter of the training data (chirp QI > 0.45 or bar QI > 0.6) | 60 % | 4.8 % | 6.1 % | 12.4 % |
+| fails the QI filter | 40 % | 14.8 % | 11.5 % | 10.1 % |
+| QI filter and `prob_cluster` ≥ 0.8 | 11 % | 2.9 % | 17.6 % | 4.2 % |
+
+Per experimenter, G17 + G32 + G38 are 17 % (Franke) to 35 % (Dyszkant) of all ROIs, against 13.4 % in Baden.
+
+- **Not caused by the trace processing.** On the recomputed Baden traces (Q3, out-of-fold, fields that reproduce),
+  G17, G32 and G38 are not over-predicted; the over-predicted groups there are G39, G44, G29, G6 (factor 1.2–1.4).
+  Small groups are under-predicted even on the original traces (G19 0.58, G24 0.62, G5 0.64, G8 0.71 of their true
+  count), so part of the deficits in the new data is the classifier's own bias.
+- **G17, G38: unresponsive and uncertain cells.** G17 is back at Baden level with the QI filter, G38 with the
+  probability threshold. The G38 cells that pass the QI filter (p ≥ 0.5) match Baden's G38 closely (mean chirp and bar
+  r = 0.98 each), so their remaining excess is probably real composition.
+- **G32: brighter mid-gray.** The light artifacts of the modern recordings (all experimenters alike) have mid-gray at
+  about 0.5 of full light (linearized display); Franke_Baden16 has about 0.28 (2013: 0.36, 2014–15: 0.16, see
+  "Display"). Gray and both chirps are about 1.8 times brighter relative to the ON step. The confident G32 cells
+  (p ≥ 0.8) match Baden's G32 in the steps (recovery in the dark after the ON step, r of the mean chirp 0.80, bar 0.83)
+  but stay at about −0.5 under gray and chirps, where Baden's G32 is at −0.2 to −0.45. They may be G32 cells under the
+  brighter gray or other luminance-sensitive types. Within Baden, 2013 vs. 2014–15 (mid-gray 0.36 vs. 0.16) does not
+  settle it: G32 is somewhat more suppressed in 2013 in gray 2 and the contrast chirp (−0.52 / −0.40 vs. −0.42 /
+  −0.29) but not in gray 1, G31 shows the opposite, and the years differ in composition. 0.5 is outside the training
+  range.
+- ROI areas are comparable (not pursued further).
+
+**Decision:** no correction and no prior (the probabilities already contain the Baden type frequencies). Use the QI
+filter of the training data and a probability threshold for type statistics, and treat G31 / G32 (Unc. SbC) as less
+reliable: report them merged or at the supergroup level. Documented in the all_gcl_v2 README ("Using the cell
+types"). Not done: a cross-check classifier on the parts of the stimulus that are the same in both (steps 0–8 s, moving
+bar), and translating the responses to the Baden stimulus with a model.
+
 ## Open points
 
 - Chirp time mapping for new data: kept at 2014–15 in `Baden16TracesV3` (Q3: at most 1.5 points to gain).
+- Is the G32 excess in the new data real composition or a consequence of the brighter mid-gray (see "New data")?
 - Does the median over repetitions (V3) improve the classification of modern data? Compare V2 and V3 predictions on
   all_gcl_v2 (needs the database).
 - Why do recomputed traces still lose 9 points of accuracy (0.67 vs. 0.76) in fields that reproduce, even when
