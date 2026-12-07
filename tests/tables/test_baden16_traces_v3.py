@@ -131,3 +131,11 @@ def test_baden16_traces_v3_make_needs_stimulator_table():
     table.experiment_stimulator_table = None
     with pytest.raises(ValueError, match='experiment_stimulator_table'):
         table.make(dict(roi_id=1))
+
+
+def test_baden16_traces_v3_make_rejects_nan_trace():
+    table = _make_table(baden16=False)
+    row = table.traces_table.rows[0]
+    row['trace'] = np.where(np.arange(row['trace'].size) > 900, np.nan, row['trace'])
+    with pytest.raises(ValueError, match='not finite'):
+        table.make(dict(roi_id=1))

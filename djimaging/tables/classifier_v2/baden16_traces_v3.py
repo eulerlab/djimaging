@@ -189,6 +189,10 @@ class Baden16TracesV3Template(Baden16TracesV2Template):
         else:
             qi, chirp = preprocess_chirp_v3(chirp_trace, chirp_t0, chirp_dt, chirp_triggertimes, chirp_ntrigger_rep)
 
+        if not (np.isfinite(qi) and np.all(np.isfinite(chirp))):
+            raise ValueError(f"Chirp ({mode} mode) is not finite for {key}: {np.sum(~np.isfinite(chirp_trace))} of "
+                             f"{chirp_trace.size} trace samples are not finite, qi={qi}.")
+
         bar_snippet_base_dt, bar_stim_dict = (self.stimulus_table() & dict(stim_name=self._stim_name_bar)).fetch1(
             'snippet_base_dt', 'stim_dict')
         time_component, time_component_dt, ds_pvalue = (
