@@ -4,6 +4,7 @@ The GLM fit itself is tested in tests/utils/test_glm_utils.py and test_rfest_glm
 on tiny problems to check the layout of the stored RFs.
 """
 import gc
+import importlib.util
 import os
 
 import numpy as np
@@ -16,6 +17,9 @@ from djimaging.tables.receptivefield.glm import RfGlmParamsTemplate, RfGlmQualit
     RfGlmQualityParamsTemplate, RfGlmQualityTemplate, RfGlmTemplate, _MemmappedArrays, _rf_to_channels_first
 from djimaging.utils.receptive_fields.glm_utils import ReceptiveFieldGLM
 from tests.tables._fake_dj import FakeRel, make_fake
+
+# rfest is optional (extra `rf`); only the basis projections need it
+needs_rfest = pytest.mark.skipif(importlib.util.find_spec('rfest') is None, reason='rfest not installed')
 
 FRAME_DT = 0.1
 
@@ -188,6 +192,7 @@ def _binary_stim(shape, seed=3):
     return np.random.default_rng(seed).choice([-1., 1.], size=shape)
 
 
+@needs_rfest
 def test_prepare_sta_params_adds_glm_params_and_memmapped_projections():
     stim_params = _stim_params(_binary_stim((80, 4, 5)))
     # Candidate dfs larger than the RF are dropped (with a warning) once here, not for every trace.
@@ -214,6 +219,7 @@ def test_prepare_sta_params_adds_glm_params_and_memmapped_projections():
             np.testing.assert_allclose(projections[df][name], xs)
 
 
+@needs_rfest
 def test_prepare_sta_params_1d_stimulus_has_no_spatial_dfs():
     stim_params = _stim_params(_binary_stim((60, 2)))
     table = _glm_table(_glm_row(stim_params, df_ws=()))
@@ -350,6 +356,7 @@ def test_use_gpu(monkeypatch):
     assert not _glm_table(glm_device='cpu')._use_gpu()
 
 
+@needs_rfest
 def test_get_device_basis_projections_computes_and_caches(monkeypatch):
     copies = []
 
