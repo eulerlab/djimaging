@@ -16,6 +16,7 @@ import pandas as pd
 
 from djimaging.utils import exp_history_utils
 from djimaging.utils import exposure_history as eh
+from djimaging.utils import light_exposure
 from djimaging.utils.exp_history_utils import logged_stimulus_name
 from djimaging.utils.exp_history_utils import ref_path as _ref_path
 
@@ -120,7 +121,44 @@ def fetch_exposure_history(
     exp_date = exp_key.get('date')
     events = eh.build_events(recs.drop(columns=['h5_file', 'smp_file', 'setupid'], errors='ignore'), stims,
                              clock_offset_s=clock_offset_s, exp_date=exp_date, light_levels=light_levels)
+    if light_levels_table is None:  # levels from the QDSpy exports (stimulus_light_levels.csv)
+        events = light_exposure.event_light_levels(events, meta)
     return events, meta
+
+
+def fetch_roi_positions(key: Mapping, field_table, roi_table, roi_location_wrt_field_table=None) -> pd.DataFrame:
+    """Stage position of every ROI of the fields in `key` (for `light_exposure.roi_segments`).
+
+    Field center (`absx`, `absy`, `absz` of `field_table`) plus the ROI position in the field
+    (`relx_wrt_field`, `rely_wrt_field`, `relz_wrt_field` of `RelativeRoiLocationWrtField`, same frame). Without that
+    table, or for ROIs not in it, the field center (`roi_position_source='field_center'`, up to half a field off).
+
+    Returns
+    -------
+    pd.DataFrame
+        Primary key of `roi_table`, `x_um`, `y_um`, `z_um`, `roi_position_source` ('roi' or 'field_center').
+    """
+    rois = pd.DataFrame((roi_table & key).proj().to_dicts())
+    cols = ['x_um', 'y_um', 'z_um', 'roi_position_source']
+    if len(rois) == 0:
+        return pd.DataFrame(columns=list(roi_table.primary_key) + cols)
+    fields = pd.DataFrame((field_table & key).proj('absx', 'absy', 'absz').to_dicts())
+    on = [c for c in field_table.primary_key if c in rois.columns]
+    df = rois.merge(fields[on + ['absx', 'absy', 'absz']], how='left', on=on)
+    rel = ['relx_wrt_field', 'rely_wrt_field', 'relz_wrt_field']
+    if roi_location_wrt_field_table is not None:
+        loc = pd.DataFrame((roi_location_wrt_field_table & key).proj(*rel).to_dicts())
+        if len(loc):
+            df = df.merge(loc[list(rois.columns) + rel], how='left', on=list(rois.columns))
+    for c in rel:
+        if c not in df:
+            df[c] = np.nan
+    has_roi = df[rel[:2]].notna().all(axis=1)
+    df['x_um'] = df['absx'] + df['relx_wrt_field'].fillna(0.)
+    df['y_um'] = df['absy'] + df['rely_wrt_field'].fillna(0.)
+    df['z_um'] = df['absz'] + df['relz_wrt_field'].fillna(0.)
+    df['roi_position_source'] = np.where(has_roi, 'roi', 'field_center')
+    return df[list(rois.columns) + cols]
 
 
 INI_REPORT_DIR = 'exposure_history'  # Report folder in the experiment folder (next to the .ini file)

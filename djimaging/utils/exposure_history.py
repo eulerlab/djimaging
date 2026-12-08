@@ -58,7 +58,7 @@ EVENT_COLUMNS = [
     'rec_name', 'kind', 'field', 'field_source', 'stimulus', 'stim_name', 'listed', 'aborted',
     'x_um', 'y_um', 'z_um', 'position_source',
     'scan_type', 'zoom', 'scan_width_um', 'scan_height_um', 'scan_depth_um', 'pixel_dwell_us',
-    'mean_uv', 'mean_green', 'extent_x_um', 'extent_y_um', 'stim_md5', 'log_idx', 'stim_idx',
+    'mean_uv', 'mean_green', 'extent_x_um', 'extent_y_um', 'level_source', 'stim_md5', 'log_idx', 'stim_idx',
     'has_presentation', 'n_traces', 'motion_slow_range_px', 'motion_trust_median', 'motion_n_rois_flagged',
     'incomplete',
 ]
@@ -72,7 +72,8 @@ NUMERIC_EVENT_COLUMNS = [
 _LASER_ONLY = ['kind', 'scan_type', 'zoom', 'scan_width_um', 'scan_height_um', 'scan_depth_um', 'pixel_dwell_us',
                'has_presentation', 'n_traces', 'motion_slow_range_px', 'motion_trust_median',
                'motion_n_rois_flagged']
-_LED_ONLY = ['mean_uv', 'mean_green', 'extent_x_um', 'extent_y_um', 'stim_md5', 'log_idx', 'stim_idx']
+_LED_ONLY = ['mean_uv', 'mean_green', 'extent_x_um', 'extent_y_um', 'level_source', 'stim_md5', 'log_idx',
+             'stim_idx']
 
 PRIOR_COLUMNS = [
     'rec_name', 'field', 'kind', 'stimulus', 'listed', 't_start', 't_start_rel_s',

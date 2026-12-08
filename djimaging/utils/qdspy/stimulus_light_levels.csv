@@ -1,0 +1,57 @@
+# Stimulus light levels for djimaging.utils.light_exposure (see its docstring). One row per stimulus.
+# match_file_name: QDSpy file names (log) and stimulus parts of file names, ';'-separated, case-insensitive.
+# match_stim_name: Stimulus names (stim_name), ';'-separated. match_pattern: regex (full match) on the file name.
+# maps: candidate maps of stimulus_light_maps.npz (build_light_maps), ';'-separated.
+# level_source: export, export_scaled, export_similar, default, unclear, none.
+stimulus,match_file_name,match_stim_name,match_pattern,maps,level_source,note
+chirp_1000,Chirp;RGC_Chirp;RGC_Chirp_1000um,,,chirp_1000,export,Chirp.py: 1000 um disk
+chirp_800,RGC_Chirp_800um;Chirp_800um,,,chirp_800,export,
+chirp_300,RGC_Chirp_300um;Chirp_300um,,,chirp_300,export_scaled,Chirp_300um.py: chirp_1000 as a 300 um disk
+chirp_100,RGC_Chirp_100um;Chirp_100um,,,chirp_100,export_scaled,Chirp_100um.py: chirp_1000 as a 100 um disk
+chirp_file_name,,chirp,,chirp_1000;chirp_800,export_similar,stimulus only known from the file name or Stimulus: 1000 or 800 um
+chirp2,chirp2,chirp2,,chirp_1000;chirp_800,export_similar,second chirp of a field
+chirp_interleaved,Chirp_Interleaved;ChI,chirpInt,,chirp_interleaved,export,
+csl,Contrast Saturation Local;CSL,csl,,csl,export,full window (1200 um) at mean gray: the projected area may be larger
+noise,Noise_RGC;Noise_RGC15min;DN,noise,,noise,export,dense noise 20 x 15 boxes of 40 um (DN.py = Noise_RGC.py)
+shifty_noise,RGC_BWNoise_2_shifty_base_10um;RGC_BW_SN_15min_shift_10um;RGC_BW_SN_10min_shift_10um;sn;sn10;sn15,shifty_noise,,shifty_noise,export,
+movingbar,RGC_MovingBar;MB;mb,movingbar,,movingbar,export,
+movingbar_similar,MB2;MB3,movingbar2,,movingbar;ds,export_similar,
+ds,DS,,,ds,export,DS.py moving bar
+spots,SpotsSize,spots,,spots,export,
+blue_cs,BlueCS_5Hz_smaller;Blue,blue,,blue_cs,export,
+green_cs,GreenCS_5Hz_smaller;Green,green,,green_cs,export,
+mousecam_v2new,MouseCam_Right-new;MouseCam_Left-new,,,mousecam_v2new,export,left eye movies: map of the right eye movie
+mousecam,MouseCam_Right;MouseCam_Left;MouseCamTestReps_Right,,,mousecam_v1;mousecam_v2,export_similar,MC1 or MC2 (same file name); left eye: right eye map
+mousecam_any,,,mc\d{2},mousecam_v1;mousecam_v2;mousecam_v2new,export_similar,mouse cam movie of unknown version (mc00 ...)
+mousecam_stim,,mc00;mc01;mc02;mc03;mc04;mc05;mc06;mc07;mc08;mc09;mc10;mc11;mc12;mc13;mc14;mc15;mc16;mc17;mc18;mc19,,mousecam_v1;mousecam_v2;mousecam_v2new,export_similar,
+no_stimulus,nostim;spontan;spontanaktivitdt;spontaneous;BG;__autorun_default_DO_NOT_DELETE,,spont.*,,none,no stimulus shown
+not_a_stimulus,,,(gcl\d*|ipl\d*|inl\d*|hr\d*|od|optic ?dis[ck]|opiticdisc|field\d*|z?stack|dendrite\d*|dopa|dopamine|vor|nach|a|b|\d+),,unclear,stimulus part of the file name is probably not a stimulus (field label / condition / stack)
+ojb_checkerboard,ojb-checkerboard-3conditions-5repeats;OJB35,,,ojb_checkerboard,compiled,footprint of the compiled setup script (details not public)
+ojb_movie_similar,ojb-checkerboard-3conditions;ojb-grating-5conditions;control-ojb45;c45;control45;grating_background_random_4_velocities,,,ojb_checkerboard;perlin35,export_similar,no compiled script; same movie layout as ojb_checkerboard
+opticflow,opticflow_y10vel,,,opticflow,compiled,footprint of the compiled setup script (details not public)
+perlin35,perlin35,,,perlin35,compiled,footprint of the compiled setup script (details not public)
+perlin35_darker,perlin35_darker;pd35;pd,,,perlin35_darker,compiled,footprint of the compiled setup script (details not public)
+objbg_grating,ObjectBackground_Grating,,,objbg_grating,compiled,footprint of the compiled setup script (details not public)
+objbg,ObjectBackground,,,objbg,compiled,footprint of the compiled setup script (details not public)
+objbg_perlin,ObjectBackground_Perlin,,,objbg_perlin,compiled,footprint of the compiled setup script (details not public)
+objbg_perlin_dark,ObjectBackground_PerlinDark,,,objbg_perlin_dark,compiled,footprint of the compiled setup script (details not public)
+objbg_perlin_white,ObjectBackground_PerlinWhite,,,objbg_perlin_white,compiled,footprint of the compiled setup script (details not public)
+natural_images_cones,NaturalImagesCones,,,natural_images_cones,compiled,footprint of the compiled setup script (setup 3 channels)
+power_cal_green_500,power_calibration_Green_full_on_500,,,power_cal_green_500,compiled,calibration stimulus
+power_cal_uv_500,power_calibration_UV_full_on_500,,,power_cal_uv_500,compiled,calibration stimulus
+power_cal_green_old,power_calibration_Green_old_powermeter,,,power_cal_green_old,compiled,calibration stimulus
+power_cal_uv_old,power_calibration_UV_old_powermeter,,,power_cal_uv_old,compiled,calibration stimulus
+gratings_flash,,,(gratings|gratings\d+_(075|1|1_5|2)sflash_.*|gratings\d-1-5s),gratings_flash,compiled,footprint of the compiled setup scripts (all variants alike; details not public)
+moving_gratings_v4,,,(moving_gratingsv4_\d|v4mg\d),moving_gratings_v4,compiled,footprint of the compiled setup script (details not public)
+gratings_similar,,,(less_conditions_gratings\d|moving_gratings\d|gf\d|fg\d),gratings_flash;moving_gratings_v4,export_similar,movie files not available; similar to the other gratings
+sine_bluegreen_smaller,Sine_BlueGreen_smaller,,,sine_bluegreen_smaller,compiled,footprint of the compiled setup 3 script
+sine_center_background,Sine_Center_Background,,,sine_center_background,compiled,footprint of the compiled setup script
+flashes_center_background,Flashes_Center_Background,,,flashes_center_background,compiled,footprint of the compiled setup script
+bwnoise30_20min,RGC_BWNoise30_20min5Hz,,,bwnoise30_20min,compiled,footprint of the compiled setup script
+flashes_bgw,Flashes_BGW,,,flashes_bgw,compiled,footprint of the compiled setup 1 script
+fullfield_flashes_1s,FullField_Flashes_1s,,,fullfield_flashes_1s,compiled,footprint of the compiled setup script
+light_step_2s,Light Step 2s L,,,light_step_2s,compiled,footprint of the compiled setup script
+ojb_similar,OJB5;ojb,,,ojb_checkerboard;objbg;objbg_grating;objbg_perlin;perlin35,export_similar,a version of the object-background stimulus (which one unknown)
+movingbar_random,MBRandom;norestMBRandom,,,movingbar,export_similar,randomized moving bar: footprint of the moving bar assumed
+mousecam_mlum,MouseCam_mlum;MLUM;MLUMA;MLUMB,,,mousecam_v1;mousecam_v2;mousecam_v2new,export_similar,MouseCam movie variant
+sine_file_name,Sine,,,sine_bluegreen_s1;sine_bluegreen_smaller;sine_center_background,export_similar,file name only; probably a Sine_BlueGreen version
