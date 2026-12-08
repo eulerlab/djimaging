@@ -1299,11 +1299,15 @@ class InteractiveRoiCanvas(RoiCanvas):
     def exec_clean(self, button=None):
         self.log('Executing clean')
         self.set_busy()
-        self.exec_save_and_new()
-        self.set_selected_roi(value=1, update_if_same=True, draw=False)
+        self.exec_save_and_new()  # Commit the ROI being drawn
+        self.reset_current_mask()
         self.set_roi_masks(mask_utils.clean_rois(
             self.roi_masks, self.n_artifact, min_size=self.clean_min_size, connectivity=self.clean_connectivity,
             verbose=False))
+        # Select only after cleaning: cleaning relabels the ROIs, and a ROI loaded into the current mask before would
+        # be written back under its old label by the next save (merging two ROIs)
+        self.update_roi_options(draw=False)
+        self.set_selected_roi(value=1, update_if_same=True, draw=False)
         self.draw_current_mask_img(update=True)
         self.draw_roi_masks_img(update=True)
         self.set_idle()
