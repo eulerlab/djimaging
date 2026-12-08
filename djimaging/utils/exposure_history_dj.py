@@ -139,26 +139,37 @@ def fetch_roi_positions(key: Mapping, field_table, roi_table, roi_location_wrt_f
         Primary key of `roi_table`, `x_um`, `y_um`, `z_um`, `roi_position_source` ('roi' or 'field_center').
     """
     rois = pd.DataFrame((roi_table & key).proj().to_dicts())
-    cols = ['x_um', 'y_um', 'z_um', 'roi_position_source']
     if len(rois) == 0:
-        return pd.DataFrame(columns=list(roi_table.primary_key) + cols)
+        return pd.DataFrame(columns=list(roi_table.primary_key) + ROI_POSITION_COLUMNS)
     fields = pd.DataFrame((field_table & key).proj('absx', 'absy', 'absz').to_dicts())
     on = [c for c in field_table.primary_key if c in rois.columns]
     df = rois.merge(fields[on + ['absx', 'absy', 'absz']], how='left', on=on)
-    rel = ['relx_wrt_field', 'rely_wrt_field', 'relz_wrt_field']
     if roi_location_wrt_field_table is not None:
-        loc = pd.DataFrame((roi_location_wrt_field_table & key).proj(*rel).to_dicts())
+        loc = pd.DataFrame((roi_location_wrt_field_table & key).proj(*_REL_COLUMNS).to_dicts())
         if len(loc):
-            df = df.merge(loc[list(rois.columns) + rel], how='left', on=list(rois.columns))
-    for c in rel:
+            df = df.merge(loc[list(rois.columns) + _REL_COLUMNS], how='left', on=list(rois.columns))
+    return roi_stage_positions(df, list(rois.columns))
+
+
+ROI_POSITION_COLUMNS = ['x_um', 'y_um', 'z_um', 'roi_position_source']
+_REL_COLUMNS = ['relx_wrt_field', 'rely_wrt_field', 'relz_wrt_field']
+
+
+def roi_stage_positions(df: pd.DataFrame, roi_cols: list[str]) -> pd.DataFrame:
+    """Stage position of each ROI from its field center (`absx`, `absy`, `absz`) and its position in the field
+    (`relx_wrt_field`, `rely_wrt_field`, `relz_wrt_field`; missing or NaN: the field center,
+    `roi_position_source='field_center'`). `df`: one row per ROI with `roi_cols` and these columns, e.g. fetched
+    tables already joined. Returns `roi_cols` + `ROI_POSITION_COLUMNS`."""
+    df = df.copy()
+    for c in _REL_COLUMNS:
         if c not in df:
             df[c] = np.nan
-    has_roi = df[rel[:2]].notna().all(axis=1)
-    df['x_um'] = df['absx'] + df['relx_wrt_field'].fillna(0.)
-    df['y_um'] = df['absy'] + df['rely_wrt_field'].fillna(0.)
-    df['z_um'] = df['absz'] + df['relz_wrt_field'].fillna(0.)
+    rel = {c: pd.to_numeric(df[c], errors='coerce') for c in _REL_COLUMNS}
+    has_roi = rel['relx_wrt_field'].notna() & rel['rely_wrt_field'].notna()
+    for ax in 'xyz':
+        df[f'{ax}_um'] = pd.to_numeric(df[f'abs{ax}'], errors='coerce') + rel[f'rel{ax}_wrt_field'].fillna(0.)
     df['roi_position_source'] = np.where(has_roi, 'roi', 'field_center')
-    return df[list(rois.columns) + cols]
+    return df[list(roi_cols) + ROI_POSITION_COLUMNS].reset_index(drop=True)
 
 
 INI_REPORT_DIR = 'exposure_history'  # Report folder in the experiment folder (next to the .ini file)

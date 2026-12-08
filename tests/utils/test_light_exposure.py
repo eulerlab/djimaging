@@ -194,3 +194,14 @@ def test_event_light_levels(events):
     assert 'light_levels' in adapt['incomplete']
     prior = eh.summarize_prior_exposure(out)
     assert prior.set_index('rec_name').loc['SMP_GCL1_chirp', 'prior_led_uv_dose'] > 0
+
+
+def test_roi_stage_positions():
+    from djimaging.utils.exposure_history_dj import ROI_POSITION_COLUMNS, roi_stage_positions
+    df = pd.DataFrame(dict(field=['F1', 'F1', 'F2'], roi_id=[1, 2, 1], absx=[100., 100., -50.], absy=[0., 0., 20.],
+                           absz=[5., 5., 5.], relx_wrt_field=[10., np.nan, 3.], rely_wrt_field=[-4., np.nan, 2.]))
+    pos = roi_stage_positions(df, ['field', 'roi_id'])  # relz_wrt_field missing: in the plane of the field center
+    assert pos.columns.tolist() == ['field', 'roi_id'] + ROI_POSITION_COLUMNS
+    assert pos['x_um'].tolist() == [110., 100., -47.] and pos['y_um'].tolist() == [-4., 0., 22.]
+    assert pos['z_um'].tolist() == [5., 5., 5.]
+    assert pos['roi_position_source'].tolist() == ['roi', 'field_center', 'roi']

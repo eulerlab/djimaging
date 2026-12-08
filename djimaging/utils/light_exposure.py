@@ -495,6 +495,11 @@ def prior_roi_exposure(segments: pd.DataFrame, targets: pd.DataFrame, roi_cols: 
     return out
 
 
+def prior_roi_columns(windows_s: Iterable[float] = (300., 1800.)) -> list[str]:
+    """Columns `prior_roi_exposure` adds for these windows."""
+    return _prior_columns([float(w) for w in windows_s])
+
+
 def _prior_columns(windows: Sequence[float]) -> list[str]:
     cols = []
     for c in CHANNELS:
