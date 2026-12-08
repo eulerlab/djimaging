@@ -223,7 +223,7 @@ def test_dir_map_make_setup1_right_eye():
 
 
 def test_dir_map_angles_in_0_360():
-    row = _dir_map()  # script 270° gives the field vector (1, -1.8e-16) on setup 1
+    row = _dir_map()  # script 270Â° gives the field vector (1, -1.8e-16) on setup 1
     for attr in ['field_dirs_deg', 'retinal_dirs_deg']:
         assert np.all((row[attr] >= 0) & (row[attr] < 360)), (attr, row[attr])
     assert st.vectors_to_angles([[1., -1e-17]])[0] == 0.
@@ -232,7 +232,7 @@ def test_dir_map_angles_in_0_360():
 def test_dir_map_make_setup3_field_mirrored():
     row = _dir_map(stimulator_id='setup3_2016-11-14')  # screen x -> -XCoord, screen y -> -YCoord
     field = _by_script(row, 'field_dirs_deg')
-    # 0° moves down the screen (+YCoord), 90° moves left on the screen = +XCoord (towards the curtain)
+    # 0Â° moves down the screen (+YCoord), 90Â° moves left on the screen = +XCoord (towards the curtain)
     assert field[0] == pytest.approx(90) and (field[90] == pytest.approx(0, abs=1e-9) or field[90] == pytest.approx(360))
     assert np.all((row['field_dirs_deg'] >= 0) & (row['field_dirs_deg'] < 360))
 
