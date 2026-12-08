@@ -234,8 +234,12 @@ def test_make_colors_keep_their_keys_and_srfs():
         assert params['amplitude'] == pytest.approx(amp, rel=0.05)
         assert params['x_mean'] == pytest.approx(x0, abs=0.1)
         assert params['y_mean'] == pytest.approx(y0, abs=0.1)
-        assert params['x_stddev'] == pytest.approx(sx, rel=0.05)
-        assert params['y_stddev'] == pytest.approx(sy, rel=0.05)
+        # (sx, sy, theta) and (sy, sx, theta +- pi/2) are the same Gaussian; which one the optimizer returns
+        # depends on the platform
+        swapped = abs(abs(params['theta']) - np.pi / 2) < np.pi / 4
+        exp_x, exp_y = (sy, sx) if swapped else (sx, sy)
+        assert params['x_stddev'] == pytest.approx(exp_x, rel=0.05)
+        assert params['y_stddev'] == pytest.approx(exp_y, rel=0.05)
         assert entry['rf_area_um2'] == pytest.approx(_expected_area(sx, sy), rel=0.05)
         np.testing.assert_allclose(entry['srf_fit'], _gauss(x0, y0, sx, sy, amp), atol=0.05 * abs(amp))
         assert entry['center_index'] == pytest.approx(np.sign(amp), abs=0.05)

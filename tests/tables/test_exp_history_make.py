@@ -122,7 +122,8 @@ def test_exp_history_field_and_stim_log_key_source():
 def synthetic_h5(tmp_path_factory):
     root = synthetic_scanm.generate_tutorial_dataset(tmp_path_factory.mktemp('scanm'))
     pre_dir = root / synthetic_scanm.EXPERIMENT_DAY / synthetic_scanm.EXPERIMENT_NUMBER / 'Pre'
-    return sorted(pre_dir.glob('*.h5'))
+    # In RECORDING_SPECS order (chirp, MB, DN): sorting the glob is case-insensitive on Windows only
+    return [next(pre_dir.glob(f'*_{stimulus}_*.h5')) for stimulus in synthetic_scanm.RECORDING_SPECS]
 
 
 @pytest.fixture
