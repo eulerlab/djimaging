@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for djimaging/utils/receptive_fields/glm_utils.py: 33%</title>
+    <title>Coverage for djimaging/utils/receptive_fields/glm_utils.py: 34%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>djimaging<span class="sep">/</span>utils<span class="sep">/</span>receptive_fields<span class="sep">/</span>glm_utils.py</b>:
-            <span class="pc_cov">33%</span>
+            <span class="pc_cov">34%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">631 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">206<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">425<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">212<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">419<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_e914d2b74a797eac_joint_srf_fit_utils_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-01 12:09 +0000
+            created at 2026-12-08 10:33 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -1338,15 +1338,15 @@
     <p class="pln"><span class="n"><a id="t1256" href="#t1256">1256</a></span><span class="t"><span class="str">    float</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1257" href="#t1257">1257</a></span><span class="t"><span class="str">        p-value of the one-sample t-test.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1258" href="#t1258">1258</a></span><span class="t"><span class="str">    &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1259" href="#t1259">1259</a></span><span class="t">    <span class="key">if</span> <span class="nam">metric</span> <span class="op">==</span> <span class="str">&#x27;corrcoef&#x27;</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1260" href="#t1260">1260</a></span><span class="t">        <span class="nam">alternative</span> <span class="op">=</span> <span class="str">&#x27;less&#x27;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1261" href="#t1261">1261</a></span><span class="t">    <span class="key">elif</span> <span class="nam">metric</span> <span class="op">==</span> <span class="str">&#x27;mse&#x27;</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1262" href="#t1262">1262</a></span><span class="t">        <span class="nam">alternative</span> <span class="op">=</span> <span class="str">&#x27;greater&#x27;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1259" href="#t1259">1259</a></span><span class="t">    <span class="key">if</span> <span class="nam">metric</span> <span class="op">==</span> <span class="str">&#x27;corrcoef&#x27;</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1260" href="#t1260">1260</a></span><span class="t">        <span class="nam">alternative</span> <span class="op">=</span> <span class="str">&#x27;less&#x27;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1261" href="#t1261">1261</a></span><span class="t">    <span class="key">elif</span> <span class="nam">metric</span> <span class="op">==</span> <span class="str">&#x27;mse&#x27;</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1262" href="#t1262">1262</a></span><span class="t">        <span class="nam">alternative</span> <span class="op">=</span> <span class="str">&#x27;greater&#x27;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1263" href="#t1263">1263</a></span><span class="t">    <span class="key">else</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t1264" href="#t1264">1264</a></span><span class="t">        <span class="nam">alternative</span> <span class="op">=</span> <span class="str">&#x27;two-sided&#x27;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1265" href="#t1265">1265</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1266" href="#t1266">1266</a></span><span class="t">    <span class="nam">_</span><span class="op">,</span> <span class="nam">p_value</span> <span class="op">=</span> <span class="nam">ttest_1samp</span><span class="op">(</span><span class="nam">score_permX</span><span class="op">,</span> <span class="nam">score_trueX</span><span class="op">,</span> <span class="nam">nan_policy</span><span class="op">=</span><span class="str">&#x27;raise&#x27;</span><span class="op">,</span> <span class="nam">alternative</span><span class="op">=</span><span class="nam">alternative</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1267" href="#t1267">1267</a></span><span class="t">    <span class="key">return</span> <span class="nam">p_value</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1266" href="#t1266">1266</a></span><span class="t">    <span class="nam">_</span><span class="op">,</span> <span class="nam">p_value</span> <span class="op">=</span> <span class="nam">ttest_1samp</span><span class="op">(</span><span class="nam">score_permX</span><span class="op">,</span> <span class="nam">score_trueX</span><span class="op">,</span> <span class="nam">nan_policy</span><span class="op">=</span><span class="str">&#x27;raise&#x27;</span><span class="op">,</span> <span class="nam">alternative</span><span class="op">=</span><span class="nam">alternative</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1267" href="#t1267">1267</a></span><span class="t">    <span class="key">return</span> <span class="nam">p_value</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1268" href="#t1268">1268</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1269" href="#t1269">1269</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1270" href="#t1270">1270</a></span><span class="t"><span class="key">def</span> <span class="nam">plot_rf_summary</span><span class="op">(</span><span class="nam">rf</span><span class="op">:</span> <span class="nam">np</span><span class="op">.</span><span class="nam">ndarray</span><span class="op">,</span> <span class="nam">quality_dict</span><span class="op">:</span> <span class="nam">dict</span><span class="op">,</span> <span class="nam">model_dict</span><span class="op">:</span> <span class="nam">dict</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -1590,7 +1590,7 @@
             <a class="nav" href="z_e914d2b74a797eac_joint_srf_fit_utils_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-01 12:09 +0000
+            created at 2026-12-08 10:33 +0000
         </p>
     </div>
 </footer>

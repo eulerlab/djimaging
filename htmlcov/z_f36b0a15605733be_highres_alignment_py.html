@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_f36b0a15605733be_highresolution_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-01 12:09 +0000
+            created at 2026-12-08 10:33 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -107,7 +107,7 @@
     <p class="run"><span class="n"><a id="t25" href="#t25">25</a></span><span class="t"><span class="key">import</span> <span class="nam">numpy</span> <span class="key">as</span> <span class="nam">np</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t26" href="#t26">26</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t27" href="#t27">27</a></span><span class="t"><span class="key">from</span> <span class="nam">djimaging</span><span class="op">.</span><span class="nam">utils</span><span class="op">.</span><span class="nam">dj_storage</span> <span class="key">import</span> <span class="nam">load_array</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t28" href="#t28">28</a></span><span class="t"><span class="key">from</span> <span class="nam">djimaging</span><span class="op">.</span><span class="nam">utils</span><span class="op">.</span><span class="nam">dj_utils</span> <span class="key">import</span> <span class="nam">get_primary_key</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t28" href="#t28">28</a></span><span class="t"><span class="key">from</span> <span class="nam">djimaging</span><span class="op">.</span><span class="nam">utils</span><span class="op">.</span><span class="nam">dj_utils</span> <span class="key">import</span> <span class="nam">get_primary_key</span><span class="op">,</span> <span class="nam">key_restriction</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t29" href="#t29">29</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t30" href="#t30">30</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t31" href="#t31">31</a></span><span class="t"><span class="key">def</span> <span class="nam">_none_if_nan</span><span class="op">(</span><span class="nam">x</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">float</span> <span class="op">|</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -283,7 +283,7 @@
     <p class="run"><span class="n"><a id="t201" href="#t201">201</a></span><span class="t">    <span class="key">def</span> <span class="nam">plot</span><span class="op">(</span><span class="nam">self</span><span class="op">,</span> <span class="nam">restriction</span><span class="op">:</span> <span class="nam">dict</span> <span class="op">|</span> <span class="key">None</span> <span class="op">=</span> <span class="key">None</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t202" href="#t202">202</a></span><span class="t">        <span class="str">&quot;&quot;&quot;Distributions of shift, match and approximate z offset.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t203" href="#t203">203</a></span><span class="t">        <span class="key">from</span> <span class="nam">matplotlib</span> <span class="key">import</span> <span class="nam">pyplot</span> <span class="key">as</span> <span class="nam">plt</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t204" href="#t204">204</a></span><span class="t">        <span class="nam">restriction</span> <span class="op">=</span> <span class="nam">dict</span><span class="op">(</span><span class="op">)</span> <span class="key">if</span> <span class="nam">restriction</span> <span class="key">is</span> <span class="key">None</span> <span class="key">else</span> <span class="nam">restriction</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t204" href="#t204">204</a></span><span class="t">        <span class="nam">restriction</span> <span class="op">=</span> <span class="nam">key_restriction</span><span class="op">(</span><span class="nam">restriction</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t205" href="#t205">205</a></span><span class="t">        <span class="nam">sx</span><span class="op">,</span> <span class="nam">sy</span><span class="op">,</span> <span class="nam">m0</span><span class="op">,</span> <span class="nam">m1</span><span class="op">,</span> <span class="nam">dz</span> <span class="op">=</span> <span class="op">(</span><span class="nam">self</span> <span class="op">&amp;</span> <span class="nam">restriction</span><span class="op">)</span><span class="op">.</span><span class="nam">to_arrays</span><span class="op">(</span><span class="str">&#x27;shift_x&#x27;</span><span class="op">,</span> <span class="str">&#x27;shift_y&#x27;</span><span class="op">,</span> <span class="str">&#x27;match_ch0&#x27;</span><span class="op">,</span> <span class="str">&#x27;match_ch1&#x27;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis mis2 show_mis"><span class="n"><a id="t206" href="#t206">206</a></span><span class="t">                                                             <span class="str">&#x27;dz_um_approx&#x27;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t207" href="#t207">207</a></span><span class="t">        <span class="nam">fig</span><span class="op">,</span> <span class="nam">axs</span> <span class="op">=</span> <span class="nam">plt</span><span class="op">.</span><span class="nam">subplots</span><span class="op">(</span><span class="num">1</span><span class="op">,</span> <span class="num">3</span><span class="op">,</span> <span class="nam">figsize</span><span class="op">=</span><span class="op">(</span><span class="num">12</span><span class="op">,</span> <span class="num">3.5</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -305,7 +305,7 @@
             <a class="nav" href="z_f36b0a15605733be_highresolution_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-01 12:09 +0000
+            created at 2026-12-08 10:33 +0000
         </p>
     </div>
 </footer>
