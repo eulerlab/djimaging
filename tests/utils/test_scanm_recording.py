@@ -343,3 +343,65 @@ def test_recording_stimulator_delay_from_date_and_setup(chirp_path):
     rec.compute_triggers()
     assert rec.stimulator_delay == pytest.approx(recording.setup_utils.get_stimulator_delay('2099-01-01', setupid=1))
     assert rec.trigger_times.size == 10
+
+
+def test_recording_auto_threshold_flat_channel(chirp):
+    rng = np.random.default_rng(0)
+    chirp.ch_stacks['wDataCh2'] = rng.integers(11_850, 11_990, chirp.ch_stacks['wDataCh2'].shape).astype(np.uint16)
+    with pytest.warns(UserWarning, match='flat'):
+        chirp.compute_triggers()
+    assert chirp.trigger_threshold == np.inf
+    assert chirp.trigger_times.size == 0
+
+
+def test_recording_auto_threshold_flat_channel_with_zero_padded_frames(chirp):
+    rng = np.random.default_rng(0)
+    stack = rng.integers(11_850, 11_990, chirp.ch_stacks['wDataCh2'].shape).astype(np.uint16)
+    flat = stack.T.flatten()  # time order
+    flat[flat.size // 2 + 7:] = 0  # stopped recording, padded with zeros from mid-frame on
+    chirp.ch_stacks['wDataCh2'] = flat.reshape(stack.T.shape).T
+    assert chirp.ch_stacks['wDataCh2'].min() == 0
+    with pytest.warns(UserWarning, match='flat'):
+        chirp.compute_triggers()
+    assert chirp.trigger_times.size == 0
+
+
+def _set_pulse_heights(chirp, height_first_half, height_second_half):
+    stack = chirp.ch_stacks['wDataCh2']
+    pulses = stack > 30_000
+    heights = np.where(np.arange(stack.shape[2]) < stack.shape[2] // 2, height_first_half, height_second_half)
+    chirp.ch_stacks['wDataCh2'] = np.where(pulses, heights, 0).astype(np.uint16)
+
+
+def test_compute_triggers_with_retry_lowers_threshold(chirp):
+    from djimaging.tables.core.presentation import compute_triggers_with_retry
+    _set_pulse_heights(chirp, 60_000, 20_000)  # auto threshold 30 000 misses the low pulses
+    chirp.compute_triggers()
+    assert chirp.trigger_times.size == 7  # triggers in the first half of the frames
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        compute_triggers_with_retry(chirp, min_expected_triggers=10)
+    assert chirp.trigger_threshold == pytest.approx(30_000 * 0.8 ** 2)
+    assert chirp.trigger_times.size == 10
+
+
+def test_compute_triggers_with_retry_restores_auto_threshold(chirp):
+    from djimaging.tables.core.presentation import compute_triggers_with_retry
+    _set_pulse_heights(chirp, 60_000, 5_000)  # low pulses below 30 000 * 0.8 ** 5
+    with pytest.warns(UserWarning, match='also with a reduced trigger threshold'):
+        compute_triggers_with_retry(chirp, min_expected_triggers=10)
+    assert chirp.trigger_threshold == 30_000
+    assert chirp.trigger_times.size == 7  # triggers in the first half of the frames
+
+
+def test_compute_triggers_with_retry_flat_channel(chirp):
+    from djimaging.tables.core.presentation import compute_triggers_with_retry
+    chirp.ch_stacks['wDataCh2'] = np.full(chirp.ch_stacks['wDataCh2'].shape, 11_900, dtype=np.uint16)
+    with pytest.warns(UserWarning) as record:
+        compute_triggers_with_retry(chirp, min_expected_triggers=4)
+    messages = [str(w.message) for w in record]
+    assert any('flat' in m for m in messages)
+    assert not any('reduced' in m for m in messages)
+    assert chirp.trigger_threshold == np.inf
+    assert chirp.trigger_times.size == 0

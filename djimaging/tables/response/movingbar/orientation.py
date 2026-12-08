@@ -6,7 +6,7 @@ DS and OS indexes are the (bin-spacing corrected) resultant lengths of the SVD t
 The snippets need the per-trial baseline of Baden et al. 2016 (Stimulus.snippet_base_dt = 5 * 0.128 s,
 the default of Stimulus.add_movingbar): without it, slow drift shared by consecutive opposite directions
 inflates orientation selectivity.
-The classifier (Baden16TracesV2) reads time_component and ds_pvalue from this table and needs _n_shuffles >= 1000.
+The classifier (Baden16TracesV3) reads time_component and ds_pvalue from this table and needs _n_shuffles >= 1000.
 
 Example usage:
 
@@ -32,7 +32,7 @@ from djimaging.tables.response.movingbar.orientation_utils import (
     compute_os_ds_idxs, preprocess_mb_snippets, T_START, T_CHANGE, T_END,
 )
 from djimaging.utils.dj_storage import load_array
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction
 
 
 class OsDsIndexesTemplate(dj.Computed):
@@ -181,8 +181,7 @@ class OsDsIndexesTemplate(dj.Computed):
         plt.tight_layout()
 
     def plot(self, restriction=None):
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         var_names = ['ds_index', 'ds_pvalue', 'os_index', 'os_pvalue', 'on_off', 'd_qi']
         fig, axs = plt.subplots(1, len(var_names), figsize=(len(var_names) * 2, 2), squeeze=False)

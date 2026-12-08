@@ -108,8 +108,9 @@ class CenterSurroundTemplate(dj.Computed):
         rf_time = self.fetch1_rf_time(key=key)
         rf = load_array((self.color_rf_table & key).fetch1('rf')).squeeze()
 
-        if rf.ndim != 2:
-            raise ValueError(f"rf must be 2d (time x center/surround), but got shape {rf.shape}")
+        if rf.ndim != 2 or rf.shape[0] != rf_time.size:
+            raise ValueError(f"rf must be 2d (time x center/surround) with {rf_time.size} time points, "
+                             f"but got shape {rf.shape}")
 
         peak_nstd, npeaks_max = (self.cs_params_table & key).fetch1('peak_nstd', 'npeaks_max')
 
@@ -149,8 +150,10 @@ class CenterSurroundTemplate(dj.Computed):
         """
         fig, axs = plt.subplots(1, 3, figsize=(12, 3))
         for ax, name in zip(axs, ['transience_idx', 'half_amp_width', 'main_peak_lag']):
-            ax.hist(self.to_arrays(name))
+            for prefix in ['c', 's']:
+                ax.hist(self.to_arrays(f'{prefix}_{name}'), alpha=0.5, label=prefix)
             ax.set_title(name)
+            ax.legend()
         plt.tight_layout()
         return fig, axs
 

@@ -1,3 +1,4 @@
+import warnings
 from abc import abstractmethod
 
 import datajoint as dj
@@ -200,7 +201,7 @@ class CelltypeAssignmentV2Template(dj.Computed):
         roi_ids = [tuple(k[a] for a in self.roi_table.primary_key) for k in roi_keys]
         if len(set(roi_ids)) < len(roi_ids):
             raise ValueError(
-                "Some ROIs have several Baden16TracesV2 entries (e.g. several preprocess_id of the moving bar). "
+                "Some ROIs have several baden_trace_table entries (e.g. several preprocess_id of the moving bar). "
                 "Set CelltypeAssignmentV2._baden_trace_restriction, e.g. to dict(preprocess_id=1).")
 
         if len(roi_keys) > 0:
@@ -283,6 +284,9 @@ class CelltypeAssignmentV2Template(dj.Computed):
 
         roi_keys, preproc_chirps, preproc_bars, ds_pvalues, soma_um2s = self._fetch_data(
             key=classifier_key, restriction=self & classifier_key & restriction)
+        if len(roi_keys) == 0:
+            warnings.warn(f"No cells for {classifier_key} with {restriction}; nothing to plot.")
+            return
 
         fig, axs = plt.subplots(1, 4, figsize=(12, 3),
                                 sharex='col', sharey='col',

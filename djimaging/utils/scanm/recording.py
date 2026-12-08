@@ -82,6 +82,10 @@ class ScanMRecording:
     trigger information.  Provides helpers to recompute frame times and
     triggers, and to serialise the recording to an .h5 file.
     """
+    # A trigger channel with a smaller range (of the recorded frames) has no trigger pulses: its noise is ~150 counts,
+    # trigger pulses are >10 000 counts high
+    min_trigger_range = 2_000
+
     def __init__(self, filepath: str, setup_id: Optional[int] = None,
                  date: Optional[str] = None, stimulator_delay: Optional[float] = None,
                  scan_width_um: Optional[float] = None, npixartifact: Optional[int] = None,
@@ -421,12 +425,24 @@ class ScanMRecording:
         25 000 and the maximum is above 35 000, the threshold is fixed at
         30 000; otherwise it is set to the midpoint between min and max.
         The result is stored in ``self.trigger_threshold``.
-        """
-        # float: vmin + vmax must not overflow for integer (uint16) stacks
-        vmin = float(self.ch_stacks[self.trigger_ch_name].min())
-        vmax = float(self.ch_stacks[self.trigger_ch_name].max())
 
-        if vmin < 25_000 and vmax > 35_000:
+        If the trigger channel is flat (range of the recorded frames below
+        ``min_trigger_range``, i.e. no trigger pulses were recorded), the
+        threshold is set to ``inf`` so that no triggers are detected, instead
+        of placing it in the noise, which yields spurious triggers.
+        """
+        stack = self.ch_stacks[self.trigger_ch_name]
+        # float: vmin + vmax must not overflow for integer (uint16) stacks
+        vmin = float(stack.min())
+        vmax = float(stack.max())
+
+        # Trailing zeros were not recorded (a stopped recording is padded with zeros, also mid-frame): ignore them here
+        recorded = np.trim_zeros(stack.T.flatten(), 'b')
+        if recorded.size == 0 or float(recorded.max()) - float(recorded.min()) < self.min_trigger_range:
+            warnings.warn(f"Trigger channel {self.trigger_ch_name} is flat (no trigger pulses recorded), "
+                          f"no triggers detected: {self.filepath}")
+            self.trigger_threshold = np.inf
+        elif vmin < 25_000 and vmax > 35_000:
             self.trigger_threshold = 30_000
         else:
             self.trigger_threshold = 0.5 * (vmin + vmax)

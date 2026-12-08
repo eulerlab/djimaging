@@ -4,6 +4,14 @@ from djimaging.utils.exp_history_utils import ref_path, seconds_of_day
 from djimaging.utils.qdspy.read_logs import parse_stimulus_log
 
 
+def _pad_scanm_ms(time_str: str) -> str:
+    """ScanM writes h-m-s-ms without zero padding ('19-44-4-6' = 6 ms); %f would read '6' as 0.6 s."""
+    h_m_s_ms = time_str.strip().split('-')
+    if len(h_m_s_ms) == 4 and h_m_s_ms[3].isdigit():
+        return '-'.join(h_m_s_ms[:3] + [f'{min(int(h_m_s_ms[3]), 999):03d}'])
+    return time_str
+
+
 def _parse_scan_start_time(scan_params_dict: dict):
     """Extract recording start time from a ScanM scan_params_dict.
 
@@ -29,6 +37,7 @@ def _parse_scan_start_time(scan_params_dict: dict):
 
     if date_str is None or time_str is None:
         return None
+    time_str = _pad_scanm_ms(time_str)
 
     for fmt in (
         '%Y-%m-%d %H-%M-%S-%f',
@@ -361,9 +370,12 @@ class PresentationLogTemplate(dj.Computed):
             matched = matches[0]
 
         hist = _exp_history_info(self, key, exp_key) if matched is None else None
-        if matched is None and hist is None and not allow_missing_exp_history                 and getattr(self, 'exp_history_stim_log_table', None) is not None:
+        hist_table = getattr(self, 'exp_history_stim_log_table', None)
+        if matched is None and hist is None and not allow_missing_exp_history and hist_table is not None:
+            # Bound as class or instance; a class's __class__ would be DataJoint's metaclass (TableMeta).
+            hist_table_name = (hist_table if isinstance(hist_table, type) else type(hist_table)).__name__
             raise ValueError(
-                f"{self.exp_history_stim_log_table.__class__.__name__} is not populated for {exp_key} but is needed "
+                f"{hist_table_name} is not populated for {exp_key} but is needed "
                 f"to select among {len(matches)} matching log entries of {key}. Populate it first, or pass "
                 f"make_kwargs=dict(allow_missing_exp_history=True) to fall back to time/ordinal matching.")
         if verbose >= 2 and hist is not None:
@@ -395,8 +407,10 @@ class PresentationLogTemplate(dj.Computed):
                 offset = hist['clock_offset_s'] if hist is not None else None
 
                 def _delta_s(row):
-                    # QDSpy time + offset = ScanM time; MySQL TIME columns are fetched as timedelta
-                    return abs(rec_s - (seconds_of_day(row['t_start']) + (offset or 0.)))
+                    # QDSpy time + offset = ScanM time; MySQL TIME columns are fetched as timedelta.
+                    # Distance on the 24 h circle: 23:59:50 and 00:00:10 are 20 s apart.
+                    d = abs(rec_s - (seconds_of_day(row['t_start']) + (offset or 0.))) % 86400.
+                    return min(d, 86400. - d)
 
                 matched = min(matches, key=_delta_s)
                 method = method + '+time' + ('+offset' if offset is not None else '')

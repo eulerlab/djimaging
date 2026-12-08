@@ -25,6 +25,7 @@ a reason string.
 from __future__ import annotations
 
 import datetime
+import re
 from collections.abc import Iterable, Mapping
 
 import numpy as np
@@ -43,8 +44,8 @@ _AXIS_VECTORS = {'+x': (1, 0), '-x': (-1, 0), '+y': (0, 1), '-y': (0, -1)}
 #   setup 1: screen +x -> +XCoord, screen +y -> -YCoord
 #   setup 3: screen +x -> -XCoord, screen +y -> -YCoord
 # The same transforms are what the setup 1 and setup 3 branches of the former RfRoiOffset implemented.
-# No change of these transforms is known before 2022, but it is not documented: experiments outside the documented
-# period get 'medium' confidence. Setup 2 is assumed to be like setup 1 (not documented).
+# Outside the documented period the transforms are assumed unchanged ('medium' confidence), except for the measured
+# periods in _STIMULATOR_GEOMETRY_PERIODS. Setup 2 is assumed to be like setup 1 (not documented).
 _DOC_SOURCE = 'QDSpy-stimuli-Documentation/README.md (Orientation, Color mapping)'
 _DELAY_SOURCE = 'delay: djimaging/utils/scanm/stimulator_delay.csv'
 _STIMULATOR_GEOMETRIES = {
@@ -58,6 +59,26 @@ _STIMULATOR_GEOMETRIES = {
     '3': dict(projection='QDSpy stimulator of setup 3, projected through the objective/condenser into the chamber',
               documented_from='2022-01-01', documented_to='2026-05-31', screen_x_axis='-x', screen_y_axis='-y',
               color_map='R:UV, G:green, B:none', confidence='high', source=_DOC_SOURCE),
+}
+
+# Geometry of single stimulator periods (setupid, valid_from as in stimulator_delay.csv) that differs from
+# _STIMULATOR_GEOMETRIES. Measured, not documented, hence 'medium' confidence.
+# Setup 3 until 2016-11-13 (QDS2; the stimulator changed on 2016-11-14, see stimulator_delay.csv): screen x is
+# mirrored relative to later setup 3, i.e. as on setup 1. Measured from the RF centers vs ROI positions of
+# Franke_Baden16 (Baden et al. 2016; 2013-03 to 2014-11, 1127 ROIs with rf_qidx > 0.55): with '-x' the RF position
+# anti-correlates with the ROI position along XCoord on every recording day (pooled cc_x = -0.70, cc_y = +0.70),
+# with '+x' cc_x = +0.70 and the mean RF-ROI offset stays small (-2, -6 um). The stimulus array is not the cause:
+# BWNoise_official.txt of the QDS2 script NoiseGC.py (U:/User/Franke/Stimuli/Fingerprint_stimuli) equals the standard
+# noise array (noise.h5) frame by frame, and NoiseGC.py places the boxes as QDSpy Noise_RGC.py does. Whether QDS2
+# (screen convention) or the setup 3 optics caused the mirror is unknown. Setup 3 '-x' is confirmed by RF-ROI
+# positions from 2018-12 on; 2016-11-14 to 2018-11 is not checked.
+_STIMULATOR_GEOMETRY_PERIODS = {
+    ('3', '2000-01-01'): dict(
+        projection='Stimulator of setup 3 before 2016-11-14 (QDS2), projected through the objective/condenser into '
+                   'the chamber',
+        documented_from=None, documented_to=None, screen_x_axis='+x', screen_y_axis='-y', confidence='medium',
+        source='Measured, not documented: RF vs ROI positions of Franke_Baden16 (2013-2014) give screen x mirrored '
+               'relative to later setup 3 (djimaging.utils.stimulator, _STIMULATOR_GEOMETRY_PERIODS)'),
 }
 
 
@@ -87,10 +108,16 @@ def stimulator_delay_periods(file: str | None = None) -> dict[str, list[tuple[st
 
 
 def _default_stimulators() -> tuple[dict, ...]:
-    """One stimulator per setup and period of constant stimulator delay, with the documented geometry."""
+    """One stimulator per setup and period of constant stimulator delay, with the documented geometry (or the measured
+    one of `_STIMULATOR_GEOMETRY_PERIODS`)."""
     rows = []
-    for setupid, geometry in _STIMULATOR_GEOMETRIES.items():
-        for valid_from, valid_to, delay_ms in stimulator_delay_periods()[setupid]:
+    periods = stimulator_delay_periods()
+    unknown = set(_STIMULATOR_GEOMETRY_PERIODS) - {(s, p[0]) for s in periods for p in periods[s]}
+    if unknown:
+        raise ValueError(f"_STIMULATOR_GEOMETRY_PERIODS has periods without a stimulator_delay.csv row: {unknown}")
+    for setupid, setup_geometry in _STIMULATOR_GEOMETRIES.items():
+        for valid_from, valid_to, delay_ms in periods[setupid]:
+            geometry = {**setup_geometry, **_STIMULATOR_GEOMETRY_PERIODS.get((setupid, valid_from), {})}
             rows.append(dict(
                 stimulator_id=f'setup{setupid}_{valid_from}', setupid=setupid, valid_from=valid_from,
                 valid_to=valid_to, offset_relx_um=0., offset_rely_um=0., um_per_px=None,
@@ -128,6 +155,20 @@ DEFAULT_MB_VERSIONS = (
          confidence='high', notes='Setup-1/Dominic/RGC_MovingBar.py and many others; documented directions'),
     dict(stim_md5='00bdaae87a8a50500c2063a68bfb3c1e', stim_file_name='DS', dir_convention='ds',
          confidence='high', notes='Setup-1/Katrin/RGCs/DS.py and Setup-3/Katrin/RGCs/DS.py; documented directions'),
+    # The md5 is that of the compiled .pickle. These versions were identified on the setup PCs' stimulus folders
+    # (Resources/__Setup_1|3/stimuli): the .py next to the pickle differs from a574d904 (Dominic) only in the
+    # background colour (`SetBkgColor(p["bkgColor"])`), DirList and direction code are identical.
+    dict(stim_md5='bc083a0411701c4141e7b55f6a9c898b', stim_file_name='RGC_MovingBar', dir_convention='rgc_movingbar',
+         confidence='high', notes='Chenchen, Tom, Klaudia/RGCs, Florian (Setup-1 and 3); as a574d904 but background '
+                                  'colour from parameters'),
+    dict(stim_md5='31ca3c0d0ce464357ee7a7f5b57849c5', stim_file_name='RGC_MovingBar', dir_convention='rgc_movingbar',
+         confidence='high', notes='Alina, Flo, Katrin/Marmosets (Setup-1 and 3); as a574d904 but background colour '
+                                  'from parameters'),
+    dict(stim_md5='12639d80b25ba813db5d5fbf01b6bc13', stim_file_name='RGC_MovingBar', dir_convention='rgc_movingbar',
+         confidence='high', notes='Setup-3 Dominic, Oesterle/alpha; as a574d904 but background colour from parameters'),
+    dict(stim_md5='3913b988eb2bcc55e363d1d9d3dcbea9', stim_file_name='RGC_MovingBar_2',
+         dir_convention='rgc_movingbar', confidence='high',
+         notes='Setup-1 RGC_MovingBar_2 (2019-11-29); as a574d904 but coloured background (10,20,30,30,20,10)'),
 )
 
 # Array convention of QDSpy export frames and of images shown with matplotlib imshow (row 0 at the top)
@@ -151,6 +192,35 @@ def combine_confidence(*levels: str) -> str:
             raise ValueError(f"Unknown confidence `{level}`, expected one of {CONFIDENCE_LEVELS}")
         worst = max(worst, CONFIDENCE_LEVELS.index(level))
     return CONFIDENCE_LEVELS[worst]
+
+
+_DATED_REASONS = (
+    (re.compile(r'\b\d{4}-\d{2}-\d{2} is outside the documented period'), 'outside the documented period'),
+    (re.compile(r'( for setup `[^`]*`) on \d{4}-\d{2}-\d{2}'), r'\1'),
+)
+
+
+def reason_category(reason: str | None) -> str:
+    """`reason` without the recording date, so that reasons of different dates can be counted together."""
+    reason = reason or ''
+    for pattern, repl in _DATED_REASONS:
+        reason = pattern.sub(repl, reason)
+    return reason
+
+
+def summarize_reasons(df, group_cols: list, count_name: str, date_col: str = 'date', detailed: bool = False):
+    """Count the rows of `df` per `group_cols` and reason.
+
+    By default the reason is grouped without the recording date (`reason_category`) and the first and last date are
+    given; with `detailed`, the full reason (one row per date for dated reasons) is used.
+    """
+    df = df.copy()
+    if detailed or date_col not in df:
+        return df.groupby(group_cols + ['reason'], dropna=False).size().rename(count_name).reset_index()
+    df['reason'] = [reason_category(r) for r in df['reason']]
+    return (df.groupby(group_cols + ['reason'], dropna=False)
+            .agg(**{count_name: (date_col, 'size'), 'first_date': (date_col, 'min'), 'last_date': (date_col, 'max')})
+            .reset_index())
 
 
 def join_reasons(*reasons: str | None) -> str:
@@ -373,7 +443,8 @@ def angles_to_vectors(angles_deg) -> np.ndarray:
 def vectors_to_angles(vectors) -> np.ndarray:
     """(n, 2) vectors -> angles in degrees in [0, 360)."""
     v = np.asarray(vectors, dtype=float)
-    return np.mod(np.rad2deg(np.arctan2(v[..., 1], v[..., 0])), 360.)
+    a = np.mod(np.rad2deg(np.arctan2(v[..., 1], v[..., 0])), 360.)
+    return np.where(a >= 360., 0., a)  # mod of a tiny negative angle rounds to 360
 
 
 def field_to_retina(field_vectors, prepwmorient: float, eye: str) -> np.ndarray:

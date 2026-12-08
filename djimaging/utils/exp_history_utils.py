@@ -17,7 +17,7 @@ from typing import Iterable, Optional
 
 import numpy as np
 
-from djimaging.utils.filesystem_utils import get_file_info_row
+from djimaging.utils.filesystem_utils import COND_NAMES, get_file_info_row, lower_case_cond
 from djimaging.utils.scanm import read_header_utils as rhu
 
 H5_PREFIX = 'SMP_'
@@ -76,6 +76,7 @@ class RecordingFiles:
     smp: Optional[ScanMFile] = None
     h5: Optional[ScanMFile] = None
     link_method: str = 'none'
+    name_issue: Optional[str] = None  # e.g. a name that was only made unique by the file extension
 
     @property
     def source(self) -> str:
@@ -159,7 +160,9 @@ def link_smp_h5(smps: list[ScanMFile], h5s: list[ScanMFile]) -> list[RecordingFi
     A name or time stamp is only used if it is unique among the files not linked yet. .h5 files that are not ScanM
     recordings (no wParams, `header` loaded and `is_scanm` False) are dropped. Unlinked files get `link_method='none'`.
     The recording name is the .smp name (else the .h5 name without `SMP_`) without extension. If it is not unique,
-    the name of the folder is prepended (`<folder>/<name>`).
+    the name of the folder is prepended (`<folder>/<name>`); if it is still not unique (e.g. an unlinked copy of the
+    .h5 file in the folder of the .smp file), the file name is used (`<folder>/<file name with extension>`) and
+    `name_issue` is set (it ends up in `header_issue`).
     """
     h5s = [h for h in h5s if h.is_scanm]
     smps_left, h5s_left = list(smps), list(h5s)
@@ -186,10 +189,17 @@ def link_smp_h5(smps: list[ScanMFile], h5s: list[ScanMFile]) -> list[RecordingFi
     for rec in recordings:
         if names.count(rec.rec_name) > 1:
             rec.rec_name = f"{os.path.basename(os.path.dirname((rec.smp or rec.h5).path))}/{rec.rec_name}"
+    # Still not unique, e.g. an unlinked copy of the .h5 file next to the .smp file: use the file name (with extension)
+    names = [r.rec_name for r in recordings]
+    for rec in recordings:
+        if names.count(rec.rec_name) > 1:
+            f = rec.smp or rec.h5
+            rec.name_issue = f"duplicate recording name {rec.rec_name}, named by its file instead"
+            rec.rec_name = f"{os.path.basename(os.path.dirname(f.path))}/{f.filename}"
     names = [r.rec_name for r in recordings]
     duplicates = sorted({n for n in names if names.count(n) > 1})
-    if duplicates:
-        raise ValueError(f"Recording names are not unique, even with folder names: {duplicates}")
+    if duplicates:  # Should not happen: file paths are unique
+        raise ValueError(f"Recording names are not unique, even with folder and file names: {duplicates}")
     return sorted(recordings, key=lambda r: r.rec_name)
 
 
@@ -266,6 +276,8 @@ def read_recording(rec: RecordingFiles, count_smp_triggers: bool = False, scan_w
             f.load_header()
 
     errors = [f.error for f in (rec.smp, rec.h5) if f is not None and f.error is not None]
+    if rec.name_issue is not None:
+        errors.insert(0, rec.name_issue)
     smh_header = rec.smp.header if rec.smp is not None else None
     smh_raw = rec.smp.smh_raw if rec.smp is not None else None
     h5_info = rec.h5.h5_info if (rec.h5 is not None and rec.h5.header is not None) else None
@@ -331,9 +343,11 @@ def read_recording(rec: RecordingFiles, count_smp_triggers: bool = False, scan_w
     return entry
 
 
-def match_field_recordings(name_infos: dict, field_key: dict, field_key_names: Iterable[str]) -> list[str]:
+def match_field_recordings(name_infos: dict, field_key: dict, field_key_names: Iterable[str],
+                           lower_case_conds: bool = False) -> list[str]:
     """Recordings that belong to a field: all parts of the field key (field, region, cond1, ...) equal the parts of
-    the file name. Missing region / conditions get the same defaults as in Field ('N/A', 'control').
+    the file name. Missing region / conditions get the same defaults as in Field ('N/A', 'control'). With
+    `lower_case_conds` (as `Field.lower_case_conds`), the conditions of the file names are compared in lower case.
 
     Parameters
     ----------
@@ -352,6 +366,8 @@ def match_field_recordings(name_infos: dict, field_key: dict, field_key_names: I
             value = info.get(name)
             if value is None:
                 value = FIELD_KEY_DEFAULTS.get(name)
+            elif lower_case_conds and name in COND_NAMES:
+                value = lower_case_cond(value)
             if value != field_key[name]:
                 break
         else:

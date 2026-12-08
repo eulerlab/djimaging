@@ -177,14 +177,28 @@ def load_od_pos_from_file(filepath, from_raw_data, fallback_raw=True, raw_data_d
         except OSError as e:
             if fallback_raw:
                 try:
-                    filepath_raw = os.path.splitext(
-                        filepath.replace('SMP_', '').replace(f'/{pre_data_dir}/', f'/{raw_data_dir}/'))[0] + '.smp'
-                    odx, ody, odz = load_od_pos_from_smp_file(filepath_raw)
+                    odx, ody, odz = load_od_pos_from_smp_file(
+                        _raw_filepath(filepath, raw_data_dir=raw_data_dir, pre_data_dir=pre_data_dir))
                 except:
                     raise e
             else:
                 raise e
     return odx, ody, odz
+
+
+def _raw_filepath(filepath, raw_data_dir='Raw', pre_data_dir='Pre'):
+    """Raw file of a pre-processed file: <exp>/<pre_data_dir>/SMP_<name>.h5 -> <exp>/<raw_data_dir>/<name>.smp.
+
+    Only the folder and the file name are changed; the separators of `filepath` are kept.
+    """
+    filepath = str(filepath)
+    folder, filename = os.path.split(filepath)
+    head = filepath[:len(filepath) - len(filename)]  # folder including its trailing separator
+    if os.path.basename(folder) == pre_data_dir:
+        head = head[:len(head) - len(pre_data_dir) - 1] + raw_data_dir + head[-1]
+    name = os.path.splitext(filename)[0]
+    name = name[len('SMP_'):] if name.startswith('SMP_') else name
+    return head + name + '.smp'
 
 
 def load_od_pos_from_h5_file(filepath):

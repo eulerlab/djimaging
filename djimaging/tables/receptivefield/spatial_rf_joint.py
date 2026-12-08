@@ -120,7 +120,9 @@ class FitSRFJointTemplate(dj.Computed):
         try:
             # One job per RF, i.e. all colors together
             pk = [k for k in self.split_rf_table.primary_key if k != self._color_attr]
-            return (dj.U(*pk) & self.split_rf_table) * self.params_table.proj()
+            # dj.U(...).aggr, not dj.U(...) & table: DataJoint 2 drops the DISTINCT of the latter in a join, which
+            # would give one job per color.
+            return dj.U(*pk).aggr(self.split_rf_table) * self.params_table.proj()
         except (AttributeError, TypeError):
             pass
 
@@ -161,7 +163,8 @@ class FitSRFJointTemplate(dj.Computed):
             center_prior_weight=center_prior_weight, coupling_weight=coupling_weight,
             surround_ratio=(surround_ratio_min, surround_ratio_max))
 
-        if not np.all(np.isfinite(srf_fits)):
+        # A flat (e.g. all-zero) color has no explained variance (r2 NaN) and no center index, not storable
+        if not np.all(np.isfinite(srf_fits)) or not np.all(np.isfinite([p['r2'] for p in srf_params])):
             warnings.warn(f'Failed to fit sRFs for key={key}')
             return
 

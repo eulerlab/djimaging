@@ -42,21 +42,26 @@ def check_trial_info(trial_info: list, ntrigger_rep: int) -> list:
     if not isinstance(trial_info, (list, np.ndarray)) or len(trial_info) == 0:
         raise TypeError('trial_info must be a nonempty list of dictionaries')
 
+    checked = []
     for trial in trial_info:
         if not isinstance(trial, dict):
             raise TypeError("Each trial must be a dictionary with 'name' and 'ntrigger' keys")
         if not {'name', 'ntrigger'} <= trial.keys():
             raise ValueError("Each trial must define 'name' and 'ntrigger'")
+        trial = dict(trial)
         for key, value in trial.items():
             if key not in ('name', 'ntrigger', 'ntrigger_split'):
                 raise ValueError(f'Unknown trial_info key: {key}')
-            if key in ('ntrigger', 'ntrigger_split') and (int(value) != value or value < 1):
-                raise ValueError(f'{key} must be a positive integer, got {value}')
+            if key in ('ntrigger', 'ntrigger_split'):
+                if int(value) != value or value < 1:
+                    raise ValueError(f'{key} must be a positive integer, got {value}')
+                trial[key] = int(value)  # used as trigger indices downstream
+        checked.append(trial)
 
-    ntrigger_total = sum(trial['ntrigger'] for trial in trial_info)
+    ntrigger_total = sum(trial['ntrigger'] for trial in checked)
     if ntrigger_rep != 1 and ntrigger_total != ntrigger_rep:
         raise ValueError(f'Number of triggers in trial_info={ntrigger_total} must match ntrigger_rep={ntrigger_rep}.')
-    return trial_info
+    return checked
 
 
 class StimulusTemplate(dj.Manual):
@@ -98,9 +103,10 @@ class StimulusTemplate(dj.Manual):
                 table for a different stimulus.
         """
         existing_aliases = (self - [dict(stim_name=stim_name)]).to_arrays('alias')  # Skip duplicate comparison
+        new_aliases = alias.lower().split('_')
         for existing_alias in existing_aliases:
-            for existing_alias_i in existing_alias.split('_'):
-                assert existing_alias_i not in alias.split('_'), \
+            for existing_alias_i in existing_alias.lower().split('_'):
+                assert existing_alias_i not in new_aliases, \
                     f'Found existing alias `{existing_alias_i}`. Set `unique_alias` to False to insert duplicate.'
 
     def add_stimulus(self, stim_name: str, alias: str, stim_family: str = "", framerate: float = 0,
@@ -395,7 +401,7 @@ class StimulusTemplate(dj.Manual):
                 Default is 5 frames at 7.8125 Hz. None disables it. Without it, slow drift shared by the
                 consecutive opposite directions biases OsDsIndexes towards orientation selectivity.
             trigger_delay: Snippets start this long (s) after each trigger, stored as `stim_dict['trigger_delay']`.
-                Default is 4 frames at 7.8125 Hz as in Baden et al. 2016. The RGC classifier (Baden16TracesV2)
+                Default is 4 frames at 7.8125 Hz as in Baden et al. 2016. The RGC classifier (Baden16TracesV3)
                 expects the moving bar time component to be aligned like this, so changing it misaligns the bar
                 response in the classifier. None: no delay (snippets start at the trigger).
             bardx: Bar width in micrometers.
@@ -435,17 +441,13 @@ class StimulusTemplate(dj.Manual):
             # - played on Setup 1: ↑, ↓, ↖, ↘, ←, →, ↙, ↗ (rotated 90° counterclockwise and then flipped upside-down)
             # - played on Setup 3: ↓, ↑, ↙, ↗, ←, →, ↖, ↘ (rotated 90° counterclockwise)
             # ===============================================================================
-            # Version "bc083a0411701c4141e7b55f6a9c898b"
+            # Versions "bc083a0411701c4141e7b55f6a9c898b", "31ca3c0d0ce464357ee7a7f5b57849c5",
+            # "12639d80b25ba813db5d5fbf01b6bc13" and "3913b988eb2bcc55e363d1d9d3dcbea9" (md5 of the compiled .pickle)
             # Example users:
-            # - Setup-3/Chenchen/RGC_MovingBar.py
-            # Directions in script = [0, 180, 45, 225, 90, 270, 135, 315] resulting in:
-            # ???
-            # ===============================================================================
-            # Version "3913b988eb2bcc55e363d1d9d3dcbea9"
-            # Example users:
-            # - Setup-3/Klaudia/smaller stim size RGCs/RGC_MovingBar
-            # Directions in script = [0, 180, 45, 225, 90, 270, 135, 315] resulting in:
-            # ???
+            # - Setup-1 and 3/Chenchen/RGC_MovingBar.py (bc083a04), Setup-1/Alina/RGC_MovingBar.py (31ca3c0d),
+            #   Setup-3/Dominic/RGC_MovingBar.py (12639d80), Setup-1/RGC_MovingBar_2.py (3913b988)
+            # Same script as "a574d90497d97ff9b93381f6b2eb207d" except for the background colour, so same directions.
+            # See DEFAULT_MB_VERSIONS in djimaging/utils/stimulator.py.
             # ===============================================================================
             # Version "???"
             # Example users:

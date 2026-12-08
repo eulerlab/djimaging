@@ -47,6 +47,10 @@ def test_definition_Baden16TracesV2Template():
     _test_definition(classifier_v2.Baden16TracesV2Template)
 
 
+def test_definition_Baden16TracesV3Template():
+    _test_definition(classifier_v2.Baden16TracesV3Template)
+
+
 def test_definition_CelltypeAssignmentV2Template():
     _test_definition(classifier_v2.CelltypeAssignmentV2Template)
 

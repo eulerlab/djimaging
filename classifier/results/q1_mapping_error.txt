@@ -1,0 +1,7 @@
+cells per year: {np.uint16(2013): 5602, np.uint16(2014): 4274, np.uint16(2015): 1334}  classified (cluster>0): {np.uint16(2013): 3826, np.uint16(2014): 3190, np.uint16(2015): 966}
+2013 c0=-8 ms {'ON_2s': -32, 'OFF_5s': 2, 'gray_7s': 27, 'freq_start': 63, 'freq_mid': 189, 'freq_end': 316, 'mid_19s': 369, 'contr_start': 425, 'contr_mid': 391, 'contr_end': 360, 'end': 378}
+2013 c0=-72 ms {'ON_2s': 31, 'OFF_5s': 65, 'gray_7s': 91, 'freq_start': 127, 'freq_mid': 254, 'freq_end': 380, 'mid_19s': 433, 'contr_start': 489, 'contr_mid': 456, 'contr_end': 424, 'end': 441}
+2013 c0=+56 ms {'ON_2s': -95, 'OFF_5s': -62, 'gray_7s': -36, 'freq_start': -2, 'freq_mid': 125, 'freq_end': 251, 'mid_19s': 306, 'contr_start': 360, 'contr_mid': 327, 'contr_end': 295, 'end': 315}
+2014 c0=-8 ms {'ON_2s': -67, 'OFF_5s': -83, 'gray_7s': -95, 'freq_start': -109, 'freq_mid': -47, 'freq_end': 8, 'mid_19s': 55, 'contr_start': 83, 'contr_mid': -15, 'contr_end': -109, 'end': -124}
+2014 c0=-72 ms {'ON_2s': -3, 'OFF_5s': -19, 'gray_7s': -31, 'freq_start': -44, 'freq_mid': 19, 'freq_end': 73, 'mid_19s': 119, 'contr_start': 148, 'contr_mid': 51, 'contr_end': -45, 'end': -60}
+2014 c0=+56 ms {'ON_2s': -132, 'OFF_5s': -148, 'gray_7s': -160, 'freq_start': -175, 'freq_mid': -112, 'freq_end': -56, 'mid_19s': -9, 'contr_start': 17, 'contr_mid': -80, 'contr_end': -173, 'end': -188}

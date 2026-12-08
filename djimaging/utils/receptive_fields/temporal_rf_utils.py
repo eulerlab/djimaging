@@ -117,7 +117,12 @@ def compute_main_peak_lag(rf_time, trf, trf_peak_idxs, plot=False, max_dt_future
     rf_time_int = np.linspace(peak_dt_approx - 0.1, peak_dt_approx + 0.1, 1001)
     trf_int = trf_fun(rf_time_int)
 
-    peak_dt = rf_time_int[np.argmax(np.sign(main_peak) * trf_int)]
+    # Refine only between the neighbouring samples: elsewhere the window may hold another extremum or extrapolation
+    t_lo = rf_time[max(main_peak_idx - 1, 0)]
+    t_hi = rf_time[min(main_peak_idx + 1, rf_time.size - 1)]
+    in_range = (rf_time_int >= t_lo) & (rf_time_int <= t_hi)
+    in_range[np.argmin(np.abs(rf_time_int - peak_dt_approx))] = True
+    peak_dt = rf_time_int[in_range][np.argmax(np.sign(main_peak) * trf_int[in_range])]
 
     if plot:
         plt.figure()

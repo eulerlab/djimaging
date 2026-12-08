@@ -38,6 +38,7 @@ class MotionDetection(motion_correction.MotionDetectionTemplate):
 """
 from __future__ import annotations
 
+import warnings
 from abc import abstractmethod
 
 import datajoint as dj
@@ -93,7 +94,11 @@ def motion_channel_names(userinfo_table, key: dict) -> tuple[str, str | None]:
 
 def load_presentation_channels(presentation_table, userinfo_table, raw_params_table, key: dict,
                                structural: bool = True) -> dict:
-    """Functional and structural stacks (x, y, t) of a presentation plus frame rate, artifact lines and triggers."""
+    """Functional and structural stacks (x, y, t) of a presentation plus frame rate, artifact lines and triggers.
+
+    The structural stack (``ch1``) is None if not requested, or if the recording does not have the channel (e.g.
+    one-channel recordings, which the readers fill with zeros) or it is constant.
+    """
     pres_data_file, npixartifact, triggertimes = (presentation_table & key).fetch1(
         'pres_data_file', 'npixartifact', 'triggertimes')
     fs = (presentation_table.ScanInfo & key).fetch1('scan_frequency')
@@ -103,9 +108,16 @@ def load_presentation_channels(presentation_table, userinfo_table, raw_params_ta
         struct_name = None
     ch_names = (func_name,) if struct_name is None else (func_name, struct_name)
     with local_path(pres_data_file, presentation_table._filepath_store) as filepath:
-        stacks, _ = read_utils.load_stacks(filepath, from_raw_data=from_raw_data, ch_names=ch_names)
-    return dict(ch0=np.asarray(stacks[func_name], dtype=np.float32),
-                ch1=None if struct_name is None else np.asarray(stacks[struct_name], dtype=np.float32),
+        with warnings.catch_warnings():
+            # A missing structural channel is handled below (ch1=None), no warning for every recording
+            warnings.filterwarnings('ignore', message='Failed to load channel=')
+            stacks, _ = read_utils.load_stacks(filepath, from_raw_data=from_raw_data, ch_names=ch_names)
+    ch1 = None
+    if struct_name is not None and stacks.get(struct_name) is not None:
+        ch1 = np.asarray(stacks[struct_name], dtype=np.float32)
+        if ch1.size == 0 or np.ptp(ch1) == 0:
+            ch1 = None
+    return dict(ch0=np.asarray(stacks[func_name], dtype=np.float32), ch1=ch1,
                 fs=float(fs), npixartifact=int(npixartifact), triggertimes=load_array(triggertimes))
 
 

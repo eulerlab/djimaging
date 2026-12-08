@@ -20,7 +20,7 @@ from matplotlib import pyplot as plt
 from scipy import signal
 
 from djimaging.tables.core.snippets import fetch_snippets_and_times
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction
 from djimaging.utils.plot_utils import plot_trace_and_trigger
 from djimaging.utils.trace_utils import get_mean_dt, find_closest
 
@@ -110,8 +110,7 @@ class ChirpFeaturesRgcTemplate(dj.Computed):
         restriction : dict or None, optional
             DataJoint restriction to apply. If None, all entries are used.
         """
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         on_off_index, transience_index = (self & restriction).to_arrays('on_off_index', 'transience_index')
 

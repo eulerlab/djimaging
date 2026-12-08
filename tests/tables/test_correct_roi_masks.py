@@ -26,6 +26,9 @@ class _Rows:
     def fetch1(self):
         return self._values
 
+    def to_dicts(self):
+        return []
+
 
 class _Table:
     """Table stand-in that returns the same rows for every restriction."""
@@ -92,6 +95,11 @@ class _FakeRoiMask:
     def _expected_corrected_files(self, *args):
         return self.output_files
 
+    def _db_mask_files(self, field_key):
+        return self.db_files
+
+    db_files = set()
+
 
 def _run(fake, model, **kwargs):
     params = dict(roi_channel=None, roi_mask_dir='Corrected', old_prefix=None, new_prefix=None, use_stim_onset=True,
@@ -133,6 +141,84 @@ def test_existing_corrected_files_are_skipped_unless_overwritten(tmp_path):
     assert _run(fake, _FakeModel())['status'] == 'corrected'
     assert _run(fake, _FakeModel())['status'] == 'skipped'
     assert _run(fake, _FakeModel(), overwrite_files=True)['status'] == 'corrected'
+
+
+def test_provenance_file_is_written_next_to_each_corrected_file(tmp_path):
+    fake = _FakeRoiMask(tmp_path, _original_mask())
+    _run(fake, _FakeModel(), provenance_params=dict(model='UNet'))
+    for f in fake.output_files:
+        assert os.path.isfile(f + '.json')
+
+
+def test_recompute_stale_keeps_current_files(tmp_path):
+    fake = _FakeRoiMask(tmp_path, _original_mask())
+    assert _run(fake, _FakeModel())['status'] == 'corrected'
+    info = _run(fake, _FakeModel(), recompute_stale=True)
+    assert info['status'] == 'skipped' and 'up to date' in info['reason']
+
+
+def test_recompute_stale_recomputes_after_base_or_parameter_change(tmp_path):
+    fake = _FakeRoiMask(tmp_path, _original_mask())
+    assert _run(fake, _FakeModel(), provenance_params=dict(min_size=3))['status'] == 'corrected'
+    # Other parameters
+    assert _run(fake, _FakeModel(), recompute_stale=True, provenance_params=dict(min_size=5))['status'] == 'corrected'
+    # Other base mask (e.g. another source was loaded)
+    mask = _original_mask()
+    mask[15:18, 15:18] = 4
+    fake._master['roi_mask'] = to_igor_format(mask)
+    info = _run(fake, _FakeModel(), recompute_stale=True, provenance_params=dict(min_size=5))
+    assert info['status'] == 'corrected' and info['n_after'] == 4
+    assert np.all(mask_utils.load_roi_mask_file(fake.output_files[0])[15:18, 15:18] > 0)
+
+
+def test_files_without_provenance_are_stale(tmp_path):
+    fake = _FakeRoiMask(tmp_path, _original_mask())
+    _run(fake, _FakeModel())
+    for f in fake.output_files:
+        os.remove(f + '.json')
+    assert _run(fake, _FakeModel())['status'] == 'skipped'  # old behaviour without recompute_stale
+    assert _run(fake, _FakeModel(), recompute_stale=True)['status'] == 'corrected'
+    assert all(os.path.isfile(f + '.json') for f in fake.output_files)
+
+
+def test_edited_corrected_files_are_kept(tmp_path):
+    fake = _FakeRoiMask(tmp_path, _original_mask())
+    _run(fake, _FakeModel())
+    edited = mask_utils.load_roi_mask_file(fake.output_files[0])
+    edited[0:3, 15:18] = edited.max() + 1  # e.g. drawn in the ROI canvas
+    np.save(fake.output_files[0], edited)
+    fake._master['roi_mask'] = to_igor_format(np.zeros((20, 20), dtype=int) + (_original_mask() == 1))
+    info = _run(fake, _FakeModel(), recompute_stale=True)
+    assert info['status'] == 'skipped' and 'changed after the correction' in info['reason'] \
+        and 'base changed' in info['reason']
+    np.testing.assert_array_equal(mask_utils.load_roi_mask_file(fake.output_files[0]), edited)
+
+
+def test_unchanged_mask_is_saved_with_save_unchanged_or_replacing_a_stale_file(tmp_path):
+    mask = np.zeros((20, 20), dtype=int)
+    mask[5:9, 5:9] = 1
+    mask[12:15, 12:15] = 2
+    fake = _FakeRoiMask(tmp_path, mask)
+    info = _run(fake, None, save_unchanged=True)
+    assert info['status'] == 'unchanged' and info['saved']
+    assert all(os.path.isfile(f) for f in fake.output_files)
+
+    # A stale correction (other base) is replaced by the unchanged mask, also without save_unchanged
+    (tmp_path / 'other').mkdir()
+    fake2 = _FakeRoiMask(tmp_path / 'other', _original_mask())
+    _run(fake2, _FakeModel())
+    fake2._master['roi_mask'] = to_igor_format(mask)
+    info = _run(fake2, None, recompute_stale=True)
+    assert info['status'] == 'unchanged' and info['saved']
+    np.testing.assert_array_equal(mask_utils.load_roi_mask_file(fake2.output_files[0]) > 0, mask > 0)
+
+
+def test_mask_loaded_from_the_correction_dir_is_not_corrected_again(tmp_path):
+    fake = _FakeRoiMask(tmp_path, _original_mask())
+    fake.db_files = {os.path.normpath(f) for f in fake.output_files}
+    info = _run(fake, _FakeModel())
+    assert info['status'] == 'skipped' and 'loaded from' in info['reason']
+    assert not any(os.path.isfile(f) for f in fake.output_files)
 
 
 def test_fields_with_different_presentation_masks_are_skipped(tmp_path):

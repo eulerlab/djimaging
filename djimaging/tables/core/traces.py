@@ -13,8 +13,18 @@ from djimaging.utils.scanm.traces_and_triggers_utils import (
 from djimaging.utils.scanm.read_h5_utils import load_roi2trace
 from djimaging.utils import plot_utils, math_utils, trace_utils
 from djimaging.utils.dj_storage import load_array, local_path
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction, has_restriction_title
 from djimaging.utils.plot_utils import plot_trace_and_trigger
+
+
+def _rewarn_with_key(caught: list, key: dict, ch_name: str) -> None:
+    """Re-emit warnings recorded during trace extraction; those about NaN traces get the presentation key, since
+    the extraction functions do not know it."""
+    for w in caught:
+        message = w.message
+        if str(message).startswith('NaN trace'):
+            message = w.category(f'{message} Presentation: {key}, channel {ch_name}.')
+        warnings.warn_explicit(message, w.category, w.filename, w.lineno)
 
 
 class TracesTemplate(dj.Computed):
@@ -139,13 +149,16 @@ class TracesTemplate(dj.Computed):
 
         with local_path(filepath_ref, self.presentation_table._filepath_store) as filepath:
             for ch_name, ch_id in channels_name_id:
-                if compute_from_stack:
-                    roi2trace, frame_dt = self._compute_roi2trace_from_stack(
-                        key, filepath, roi_ids, trace_precision, from_raw_data,
-                        data_stack_name=ch_name,
-                        verboselvl=verboselvl)
-                else:
-                    roi2trace, frame_dt = load_roi2trace(filepath, roi_ids)
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter('always')
+                    if compute_from_stack:
+                        roi2trace, frame_dt = self._compute_roi2trace_from_stack(
+                            key, filepath, roi_ids, trace_precision, from_raw_data,
+                            data_stack_name=ch_name,
+                            verboselvl=verboselvl)
+                    else:
+                        roi2trace, frame_dt = load_roi2trace(filepath, roi_ids)
+                _rewarn_with_key(caught, key, ch_name)
 
                 for roi_id, roi_data in roi2trace.items():
                     if not include_artifacts and roi_data.get('incl_artifact', False):
@@ -327,8 +340,7 @@ class TracesTemplate(dj.Computed):
                 is None (all entries).
             sort: Whether to sort traces before plotting. Default is True.
         """
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         ch_ids = self._get_ch_ids(restriction)
         n_chs = len(ch_ids)
@@ -352,7 +364,7 @@ class TracesTemplate(dj.Computed):
 
         fig, axs = plt.subplots(1, n_chs, figsize=(10, 1 + np.minimum(n * 0.1, 10)),
                                 squeeze=False, sharey=True)
-        if len(restriction) > 0:
+        if has_restriction_title(restriction):
             plot_utils.set_long_title(fig=fig, title=restriction)
 
         for i, ax in enumerate(axs.flat):

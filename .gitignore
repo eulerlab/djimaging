@@ -123,3 +123,6 @@ test_data/
 # Exclude user stuff
 user/
 !user/README.md
+
+# Local test run reports
+integration_report.txt

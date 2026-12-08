@@ -165,6 +165,84 @@ def plot_field(main_ch_average, alt_ch_average, scan_type='xy', roi_mask=None, r
     return fig, axs
 
 
+def plot_disconnected_rois(roi_mask, ch_average=None, connectivity=2, scan_type='xy', npixartifact=0, gamma=0.5,
+                           title='', figsize=(10, 4.5)):
+    """Plot the ROIs of a mask that consist of more than one connected component.
+
+    Left: all ROI outlines (gray) over the channel average, disconnected ROIs filled in color, each part labelled with
+    its ROI id. Right: the ROI mask with the disconnected ROIs in color.
+
+    Parameters
+    ----------
+    roi_mask : np.ndarray
+        2-D integer ROI mask in Python format (0 = background, ROI ids > 0).
+    ch_average : np.ndarray or None, optional
+        Background image (e.g. the stack average). Default is None (no background).
+    connectivity : int, optional
+        Connectivity used to find the parts, see :func:`djimaging.utils.mask_utils.find_disconnected_rois`.
+    scan_type : {'xy', 'xz'}, optional
+        Orientation of the scan. Default is ``'xy'``.
+    npixartifact : int, optional
+        Width of the light artifact (marked by a dashed line). Default is 0.
+    gamma : float, optional
+        Gamma of the background. Default is 0.5.
+    title : str, optional
+        Figure title. Default is ``''``.
+    figsize : tuple, optional
+        Figure size. Default is ``(10, 4.5)``.
+
+    Returns
+    -------
+    fig, axs
+        The figure and its two axes.
+    """
+    from matplotlib.colors import ListedColormap
+    from djimaging.utils.mask_utils import find_disconnected_rois, relabel_mask
+
+    roi_mask = np.asarray(roi_mask)
+    disconnected = find_disconnected_rois(roi_mask, connectivity=connectivity)
+    extent, xlabel, ylabel = field_extent_and_labels(roi_mask.shape, scan_type)
+    colors = plt.get_cmap('tab10').colors
+
+    def _to_xy(i, j):  # pixel index -> plot coordinates (image transposed, origin='lower')
+        return (extent[0] + (i + 0.5) * (extent[1] - extent[0]) / roi_mask.shape[0],
+                extent[2] + (j + 0.5) * (extent[3] - extent[2]) / roi_mask.shape[1])
+
+    fig, axs = plt.subplots(1, 2, figsize=figsize, sharex='all', sharey='all')
+    summary = f'{len(disconnected)} disconnected ROI(s): {sorted(disconnected)}'
+    fig.suptitle(f'{prep_long_title(title, nmax=100)}\n{summary}' if title else summary)
+
+    if ch_average is not None:
+        bg = normalize_zero_one(np.asarray(ch_average, dtype=float)) ** gamma
+        axs[0].imshow(bg.T, cmap='gray', origin='lower', extent=extent)
+    for roi_id in np.unique(roi_mask[roi_mask > 0]):
+        if roi_id not in disconnected:
+            axs[0].contour((roi_mask == roi_id).T.astype(float), levels=[0.5], colors='gray', linewidths=0.5,
+                           origin='lower', extent=extent)
+
+    axs[1].imshow(np.where(roi_mask > 0, 0.5, np.nan).T, cmap='gray', vmin=0, vmax=1, origin='lower', extent=extent)
+    for k, roi_id in enumerate(sorted(disconnected)):
+        color = colors[k % len(colors)]
+        roi = roi_mask == roi_id
+        for ax, alpha in zip(axs, (0.5, 1.)):
+            ax.imshow(np.where(roi, 1., np.nan).T, cmap=ListedColormap([color]), vmin=0, vmax=1, alpha=alpha,
+                      origin='lower', extent=extent)
+        parts = relabel_mask(roi.astype(int), connectivity=connectivity)
+        for part in np.unique(parts[parts > 0]):
+            ii, jj = np.nonzero(parts == part)
+            for ax in axs:
+                ax.text(*_to_xy(ii.mean(), jj.mean()), str(roi_id), color='k', ha='center', va='center',
+                        fontsize=8, fontweight='bold')
+
+    axs[0].set(title='Average + disconnected ROIs', xlabel=xlabel, ylabel=ylabel)
+    axs[1].set(title=f'ROI mask (connectivity={connectivity})', xlabel=xlabel)
+    for ax in axs:
+        if npixartifact > 0:
+            ax.axvline(extent[0] - npixartifact, color='red', ls='--', lw=1)  # edge of the light artifact
+    plt.tight_layout()
+    return fig, axs
+
+
 def plot_field_and_traces(main_ch_average, alt_ch_average, roi_mask, title='', figsize=(16, 8), highlight_roi=None):
     """Plot scanning-field averages, the ROI mask, and a placeholder trace row.
 

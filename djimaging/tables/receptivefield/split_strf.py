@@ -9,7 +9,7 @@ from djimaging.utils.receptive_fields.temporal_rf_utils import compute_polarity_
 from djimaging.utils.receptive_fields.split_rf_utils import compute_explained_rf, resize_srf, merge_strf, split_strf
 from djimaging.utils import math_utils
 from djimaging.utils.dj_storage import load_array
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction
 from djimaging.utils.plot_utils import plot_srf, plot_trf, plot_signals_heatmap
 from djimaging.utils.trace_utils import sort_traces
 
@@ -143,6 +143,10 @@ class SplitRFTemplate(dj.Computed):
                 self.split_rf_params_table & key).fetch1(
             'method', 'blur_std', 'blur_npix', 'upsample_srf_scale', 'peak_nstd', 'npeaks_max')
 
+        if ('color_idx' in key) and (strf.ndim == 4):
+            # Params per colour: split only the key's colour, with its params
+            strf = strf[:, :, :, key['color_idx']]
+
         n_colors = 1 if strf.ndim <= 3 else strf.shape[3]
 
         entries = []
@@ -180,7 +184,7 @@ class SplitRFTemplate(dj.Computed):
 
         ax = axs[0]
         plot_srf(srf, ax=ax)
-        ax.set_title(f'sRF')
+        ax.set_title('sRF')
 
         ax = axs[1]
         plot_trf(trf, t_trf=rf_time, peak_idxs=peak_idxs, ax=ax)
@@ -189,8 +193,7 @@ class SplitRFTemplate(dj.Computed):
         plt.show()
 
     def plot(self, restriction=None, sort=False):
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         trf = math_utils.padded_vstack((self & restriction).to_arrays('trf'))
 

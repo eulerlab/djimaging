@@ -1,4 +1,41 @@
+import warnings
+
 import numpy as np
+
+
+def repair_igor_format(roi_mask: np.ndarray, warn: bool = True, name: str | None = None) -> np.ndarray:
+    """Set stray positive values > 1 of an otherwise valid Igor mask to background (1).
+
+    Some Igor masks contain a few pixels with values such as 11 next to the background (1) and the ROIs (negative).
+    Only masks with negative ROIs, background 1 and such stray values are changed; anything else (Python format,
+    valid Igor format) is returned unchanged.
+
+    Parameters
+    ----------
+    roi_mask : np.ndarray
+        ROI mask, typically as loaded from an Igor h5 file.
+    warn : bool, optional
+        If True, warn with the number of repaired pixels. Default is True.
+    name : str, optional
+        Name of the source (e.g. the file) for the warning.
+
+    Returns
+    -------
+    np.ndarray
+        The repaired mask (a copy), or `roi_mask` itself if nothing was changed.
+    """
+    roi_mask = np.asarray(roi_mask)
+    if roi_mask.ndim != 2 or roi_mask.size == 0:
+        return roi_mask
+    stray = roi_mask > 1
+    if not (np.any(stray) and np.any(roi_mask < 0) and np.any(roi_mask == 1)):
+        return roi_mask
+    if warn:
+        warnings.warn(f'Igor ROI mask{"" if name is None else f" of {name}"}: set {int(np.sum(stray))} pixels with '
+                      f'stray values {np.unique(roi_mask[stray]).tolist()} to background.')
+    roi_mask = roi_mask.copy()
+    roi_mask[stray] = 1
+    return roi_mask
 
 
 def assert_igor_format(roi_mask: np.ndarray) -> None:
@@ -188,11 +225,8 @@ def to_python_format(roi_mask: np.ndarray) -> np.ndarray:
     ValueError
         If `roi_mask` fails the Igor-format assertion (via :func:`assert_igor_format`).
     """
-    # Some ROI masks have 11 instead of 1's for some reason
-    rm_vals = np.unique(roi_mask)
-    if set(rm_vals[rm_vals > 0]) == {1, 11}:
-        roi_mask = roi_mask.copy()
-        roi_mask[roi_mask == 11] = 1
+    # Some Igor masks have stray values such as 11 instead of 1 (background)
+    roi_mask = repair_igor_format(roi_mask, warn=False)
 
     assert_igor_format(roi_mask)
 

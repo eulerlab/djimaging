@@ -36,6 +36,35 @@ djimaging/tables/receptivefield/srf_contour.py | done | 48% -> 96%; 1 bug found,
 djimaging/tables/ipl/ipl.py | done | 32% -> 96%; 4 bugs found, 4 fixed (plot/GUI only, make() correct): borders drawn to hard-coded x=63, plt.cm.get_cmap removed in matplotlib 3.9, gui sliders not bound (bot/top vs left/right), slider max used field width instead of depth
 djimaging/tables/misc/highres_alignment.py | done | 25% -> 52%; 0 bugs found; make and helpers tested with fakes on synthetic shifted fields; rest is plot1/plot
 djimaging/tables/motion_correction/motion_roi_mask.py | done | 31% -> 81%; 0 bugs found; both mask sources, shift signs, subpixel per-ROI shifts tested with fakes (_fake_dj.FilterRel added); plot1 untested
+djimaging/tables/stimulator/stim_offset.py | done | 48% -> 90% (new tests alone); 0 bugs found; make/key_source of NoiseStimOffset/MbStimOffset, fields/estimates/plot_estimates tested with a local join fake
+djimaging/tables/classifier_v2/celltype_assignment_v2.py | done | 40% -> 95%; 1 bug found, 1 fixed (plot only): group trace plot crashed when no cell matched
+djimaging/tables/receptivefield/glm.py | done | 42% -> 92%; 1 bug found, fixed after review: _MemmappedArrays left basis projection temp files on Windows; cleanup now removes only its own files and an empty folder
+djimaging/tables/location/roi_location.py | done | 53% -> 91%; 0 bugs found; scan-angle rotation direction and xz z direction unverified (suspicions)
+djimaging/tables/receptivefield/spatial_rf_joint.py | done | 38% -> 97%; 1 bug found, fixed after review: flat colour inserted NaN/inf, RF now skipped
+djimaging/tables/location/optic_disk.py | done | 42% -> 91%; 1 bug found, 1 fixed: raw .smp fallback path of an unreadable .h5 on Windows
+djimaging/tables/stimulator/mb_direction.py | done | 53% -> 95%; 1 bug found, fixed after review: vectors_to_angles returned 360 instead of 0
+djimaging/tables/motion_correction/refined_roi_mask.py | done | 36% -> 96%; 1 bug found, fixed after review: Roi.contrast nullable (existing tables need an ALTER)
+djimaging/tables/receptivefield/noise_traces.py | done | 39% -> 95%; 2 bugs found, 1 fixed (plot1 missed decreasing stim changes); fixed after review: stim_idxs uint16 wrap
+djimaging/tables/receptivefield/temporal_rf.py | done | 40% -> 97%; 1 bug found, fixed after review: main_peak_lag window
+djimaging/tables/receptivefield/split_strf.py | done | 52% -> 98%; 1 bug found, fixed after review: per-colour params split all colours; plus flake8 F541
+djimaging/tables/core/snippets.py | done | 58% -> 74%; 2 bugs found: fixed after review: snippet_base_dt < dt/2 gave all-NaN; _pad_trace drops a complete last rep: kept by user decision (test pins it)
+djimaging/tables/response/sinespot/sinespot_features.py | done | 57% -> 94%; 1 bug found, 1 fixed: response matrix crashed below 10 Hz
+djimaging/tables/location/location_from_table.py | done | 45% -> 94%; 2 bugs found, 1 fixed (col_date ignored); fixed after review: attachment path resolved against store root
+djimaging/tables/stimulator/stimulator_delay.py | done | 54% -> 93%; 1 bug found, fixed after review: _store_path with store None used the default store, now raises
+djimaging/tables/core/traces.py | done | 51% -> 95%; 0 bugs found; gui_clip_trace skipped (GUI)
+djimaging/tables/stimulator/stimulator.py | done | 52% -> 95%; 0 bugs found
+djimaging/tables/core/stim_logs.py | done | 65% -> 89%; 2 bugs found, both fixed after review (ms field, midnight)
+djimaging/tables/core/experiment.py | done | 26% -> 94%; 1 bug found, fixed after review: header paths not parsed on Windows
+djimaging/tables/core/presentation.py | done | 38% -> 95%; 1 bug found, 1 fixed: missing data folder crashed make/rescan_filesystem
+djimaging/tables/core/field.py | done | 50% -> 91%; 2 bugs found, 2 fixed: NULL cond location KeyError (default 'control'; NULL region_loc with incl_region now raises, user decision), rescan_filesystem forwards allow_user_input (default False, user decision)
+djimaging/tables/history/exp_history.py | done | 47% -> 92%; 1 bug found, fixed after review: ExpHistoryStimLog wrong over midnight
+djimaging/tables/core/stimulus.py | done | 29% -> 98%; 2 bugs found, 1 fixed (float trial_info trigger counts); fixed after review: check_alias case-sensitive
+djimaging/tables/misc/highresolution.py | done | 60% -> 98% (with test_highres_make.py); 0 bugs found
+djimaging/tables/misc/sr_index.py | done | 52% -> 94%; 0 bugs found
+djimaging/tables/response/movingbar/orientation.py | done | 45% -> 98%; 0 bugs found; DS/OS maths already covered by test_osds_make.py; p = 1 for responses equal in all trials (was 0, user decision)
+djimaging/tables/location/location.py | done | 63% -> 95% (with test_location_helpers.py); 0 bugs found
+djimaging/tables/color_flicker/center_surround.py | done | 63% -> 91%; 2 bugs found, 1 fixed (plot() used non-existent columns); fixed after review: transposed rf accepted (extra rf columns stay ignored, user decision)
+djimaging/tables/misc/light_artifact.py | done | 51% -> 92%; 0 bugs found; first pixel of each line of the cropped stack is intended (same for h5 and smp; user decision, documented)
 
 ## Known suspicions not yet tested
 
@@ -66,6 +95,14 @@ djimaging/tables/motion_correction/motion_roi_mask.py | done | 31% -> 81%; 0 bug
   half-pixel visual offset in the GUI.
 - `registration.xcorr_disp` (via `align_highres`): subpixel shift biased toward 0 on small fields (true 2.4 px -> 2.2-2.3 px
   at 48-64 px, 2.4 at 128 px; worse with vessel-like structure). Probably the taper/edge content.
+- Second campaign (2026-12-06), details per module on the review page: `LightArtifact.make` reads pixel 0 of the
+  cropped stack, while `utils/light_artifact.py` says the artifact is in the line-offset/retrace pixels that
+  cropping removes (may store an image pixel, not the artifact). `CenterSurround.make` ignores rf columns 2+.
+  `compute_os_ds_idxs`: all-zero snippets give ds_pvalue 0; NaN snippets crash SVD. `RelativeRoiLocationWrtField`:
+  scan-angle rotation direction and xz z sign unverified. `PresentationLog` scan_params_table time matching is
+  unreachable in the current pipeline. `Stimulus.add_noise` alias with pix_scale None gives 'dnNonem'.
+  `stimulator_offset_estimates`: SEM 0 gives z NaN / ok False. `sr_index`: exactly one repetition falls back to
+  frames 0..100 silently. `retinal_position_or_none`: NaN rely drops both axes.
 
 ## Decided (not bugs)
 

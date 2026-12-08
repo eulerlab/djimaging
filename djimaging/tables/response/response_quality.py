@@ -5,6 +5,7 @@ Template to create ChirpQI etc.
 from abc import abstractmethod
 
 import datajoint as dj
+from djimaging.utils.dj_utils import key_restriction
 import numpy as np
 from matplotlib import pyplot as plt
 
@@ -75,8 +76,7 @@ class RepeatQITemplate(dj.Computed):
         self.insert1(dict(key, qidx=qidx, min_qidx=min_qidx))
 
     def plot(self, restriction=None):
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         qidx, min_qidx = (self & restriction).to_arrays('qidx', 'min_qidx')
         fig, axs = plt.subplots(1, 2, figsize=(8, 3))

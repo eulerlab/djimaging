@@ -45,7 +45,8 @@ from abc import abstractmethod
 import datajoint as dj
 
 from djimaging.utils.stimulator import (
-    DEFAULT_IMAGING_SETUPS, DEFAULT_STIMULATORS, assign_imaging_setup, assign_stimulator, screen_to_field_matrix)
+    DEFAULT_IMAGING_SETUPS, DEFAULT_STIMULATORS, assign_imaging_setup, assign_stimulator, screen_to_field_matrix,
+    summarize_reasons)
 
 
 class StimulatorTemplate(dj.Manual):
@@ -171,12 +172,12 @@ class _ExperimentSetupAssignmentMixin:
         df['reason'] = [type(self)._assign(s, d, rows)[2] for s, d in zip(df['setupid'], df['date'])]
         return df
 
-    def report(self):
-        """Number of experiments per assigned row, confidence and reason."""
+    def report(self, detailed: bool = False):
+        """Number of experiments per assigned row, confidence and reason (without the date unless `detailed`)."""
         df = self.to_pandas().reset_index()
         if len(df) == 0:
             return df
-        return df.groupby([self._id_key, 'confidence', 'reason']).size().rename('n_experiments').reset_index()
+        return summarize_reasons(df, [self._id_key, 'confidence'], 'n_experiments', detailed=detailed)
 
     def _fetch_assigned(self, key: dict, *attrs):
         rows = (self & key).to_dicts()

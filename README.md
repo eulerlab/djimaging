@@ -70,11 +70,14 @@ live in a folder of the Cascade repository. So use a git checkout of Cascade:
    later: older versions shift all spike probabilities by one frame
    ([issue #90](https://github.com/HelmchenLabSoftware/Cascade/issues/90)). `CascadeSpikes.populate` warns when the
    checkout is older, and stores its git commit in `CascadeSpikes.cascade_commit`.
-2. Install its runtime dependencies (`tensorflow`, `h5py`, `ruamel.yaml`) in the djimaging environment, without
-   Cascade's own pins. Recent TensorFlow versions with Keras 3 may need `tf-keras` to load the older `.h5` models.
+2. Install its runtime dependencies, without Cascade's own pins, with the `cascade` extra:
+   `uv pip install -e ".[cascade]"` (`tensorflow`, `h5py`, `ruamel.yaml`, and `pip`, which `cascade2p/config.py`
+   imports). Recent TensorFlow versions with Keras 3 may need `tf-keras` to load the older `.h5` models.
 3. Point `CascadeParams` to the checkout, e.g. `CascadeParams().add_default(model_name=..., cascade_folder='/path/to/Cascade')`
    (models are looked up in `<cascade_folder>/Pretrained_models` by default). `CascadeSpikes.populate` adds the
    folder to `sys.path` and imports `cascade2p` from there.
+   Recommended model: `Global_EXC_7.8125Hz_smoothing200ms_causalkernel`. Retrained models were benchmarked on retinal
+   ground truth and none was better ([cascade/README.md](cascade/README.md)).
 
 How ROI masks get into the database, the ROI canvas, corrections, shrink to fit and motion mode:
 see [ROI_MASKS.md](ROI_MASKS.md).
@@ -170,13 +173,14 @@ Instead of copying a fixed schema, <code>make_project.py</code> assembles the sc
 | `basic`      | ChirpQI, ChirpFeatures, OsDsIndexes                                                     | `core`   |
 | `location`   | OpticDisk, RelativeFieldLocation, RetinalFieldLocation                                  | `core`   |
 | `highres`    | HighResAlignment (shift and match of the HighRes scan vs. the ROI mask; populates HighRes) | `core` |
-| `classifier` | Baden16TracesV2, ClassifierV2, CelltypeAssignmentV2                                     | `basic`  |
+| `classifier` | Baden16TracesV3, ClassifierV2, CelltypeAssignmentV2                                     | `basic`  |
 | `rf_sta`     | FastSta, SplitRF, FitGauss2DRF, FitDoG2DRF                                              | `core`   |
 | `rf_glm`     | RfGlm, SplitRfGlm, FitGauss2DRfGlm, FitDoG2DRfGlm                                       | `core`   |
 | `stimulator` | Stimulator, ExperimentStimulator, ImagingSetup, ExperimentImagingSetup (before Field)  | `core`   |
 | `mouse_cam`  | MouseCamGeometry                                                                        | `stimulator` |
 | `mb_direction` | MovingBarVersion, MbDirectionMap, MbRetinalPrefDir                                   | `basic`, `stimulator` |
 | `rf_offset`  | RelativeRoiLocationWrtField, RfOffset, RfRoiOffset                                      | `location`, `rf_sta`, `stimulator` |
+| `stim_offset` | NoiseStimOffset, MbStimOffset (stimulus center offset from noise / moving bar RFs; logging only) | `rf_offset`, `mb_direction` |
 | `cellviz`    | no tables: notebook with the CellViz viewer (see [CellViz](#cellviz-inspect-recordings)) | `core`   |
 
 The `classifier` block reads the moving bar features of the RGC classifier (time component and DS p-value) from
@@ -184,7 +188,7 @@ The `classifier` block reads the moving bar features of the RGC classifier (time
 DS/OS index as resultant vector length, permutation test). They match the training data of the classifier only with
 the per-trial snippet baseline of Baden et al. 2016 (`snippet_base_dt` in `Stimulus`: 5 x 0.128 s for the moving bar,
 8 x 0.128 s for the chirp; the defaults of `add_movingbar` and `add_chirp`), `OsDsIndexes._n_shuffles >= 1000` and
-moving bar snippets at 7.8125 Hz; `Baden16TracesV2` checks this. Without the per-trial baseline, slow drift shared by the
+moving bar snippets at 7.8125 Hz; `Baden16TracesV3` checks this. Without the per-trial baseline, slow drift shared by the
 consecutive opposite directions of the moving bar inflates orientation selectivity.
 
 The `stimulator` blocks hold all setup-dependent parameters, per setup and period and assigned to each experiment:

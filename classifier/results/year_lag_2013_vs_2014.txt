@@ -1,0 +1,14 @@
+lag of 2013 vs 2014/15 cluster means, in Baden samples (+ = feature at higher index in 2013), median [IQR] n:
+  steps           +0.10 [-0.03, +0.50] n=40
+  freq_early      +1.00 [+0.50, +1.50] n=37
+  freq_late       -1.90 [-4.80, +0.40] n=33
+  contrast_early  +2.95 [+1.05, +5.20] n=34
+  contrast_late   +1.20 [-2.03, +1.60] n=30
+  end             +2.30 [+1.10, +3.30] n=39
+model prediction (same c0):
+  steps           +0.58
+  freq_early      +1.57
+  freq_late       +2.06
+  contrast_early  +2.85
+  contrast_late   +3.37
+  end             +3.88

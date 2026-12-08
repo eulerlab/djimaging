@@ -154,6 +154,28 @@ def test_get_roi2trace_nan_inside_is_invalid():
     assert roi2trace[2]['trace_valid'] == 1
 
 
+def test_get_roi2trace_one_warning_for_all_nan_rois():
+    traces = np.arange(30.).reshape(10, 3)
+    traces[5, [0, 2]] = np.nan
+    with pytest.warns(UserWarning) as record:
+        roi_utils.get_roi2trace(traces, traces.copy() * 0 + 1, np.array([1, 2, 3]))
+    messages = [str(w.message) for w in record if 'NaN' in str(w.message)]
+    assert messages == ['NaN trace or trace times for ROIs [1, 3] (stored with trace_valid=0).']
+
+
+def test_traces_rewarn_adds_the_presentation_key():
+    from djimaging.tables.core.traces import _rewarn_with_key
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        warnings.warn('NaN trace or trace times for ROIs [4].')
+        warnings.warn('something else')
+    with pytest.warns(UserWarning) as record:
+        _rewarn_with_key(caught, dict(field='GCL1'), 'wDataCh0')
+    messages = [str(w.message) for w in record]
+    assert messages[0].startswith('NaN trace') and "{'field': 'GCL1'}" in messages[0] and 'wDataCh0' in messages[0]
+    assert messages[1] == 'something else'
+
+
 def test_get_roi2trace_nan_at_edges_is_fixed():
     traces = np.arange(20.).reshape(10, 2)
     traces[0, 0] = np.nan

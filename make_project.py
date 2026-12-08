@@ -56,7 +56,7 @@ BLOCKS = {
                     '(also populates HighRes)',
         requires=['core']),
     'classifier': dict(
-        description='RGC classifier: Baden16TracesV2 (moving bar features from OsDsIndexes), ClassifierV2, '
+        description='RGC classifier: Baden16TracesV3 (moving bar features from OsDsIndexes), ClassifierV2, '
                     'CelltypeAssignmentV2',
         requires=['basic']),
     'rf_sta': dict(
@@ -74,12 +74,20 @@ BLOCKS = {
     'mouse_cam': dict(
         description='Mouse cam (natural movie) orientation: MouseCamGeometry',
         requires=['stimulator']),
+    'stimulator_delay': dict(
+        description='Stimulator delay check: LightArtifactDelay, the delay of every chirp presentation measured from '
+                    'the light artifact of the raw .smp file, and a proposed value per Stimulator row',
+        requires=['stimulator']),
     'mb_direction': dict(
         description='Moving bar directions on the retina: MovingBarVersion, MbDirectionMap, MbRetinalPrefDir',
         requires=['basic', 'stimulator']),
     'rf_offset': dict(
         description='RF position relative to the ROI: RelativeRoiLocationWrtField, RfOffset, RfRoiOffset',
         requires=['location', 'rf_sta', 'stimulator']),
+    'stim_offset': dict(
+        description='Stimulus center offset check: NoiseStimOffset (noise RFs) and MbStimOffset (moving bar RF '
+                    'timing), mean RF - ROI offset per presentation and a proposed offset per Stimulator row',
+        requires=['rf_offset', 'mb_direction']),
     'cellviz': dict(
         description='CellViz: read-only viewer of a field (movie, ROI mask, synced traces and trial means, MP4 '
                     'export); adds no tables',

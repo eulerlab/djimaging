@@ -300,7 +300,7 @@ def test_presentation_log_requires_populated_exp_history_unless_allowed():
         exp_history_stim_log_table=_Relation([], primary_key=('experiment_id',)),
         insert1=inserted.append,
     )
-    with pytest.raises(ValueError, match='not populated'):
+    with pytest.raises(ValueError, match='^_Relation is not populated'):  # table name, not its metaclass
         PresentationLogTemplate.make(table, key)
     assert inserted == []
     PresentationLogTemplate.make(table, key, allow_missing_exp_history=True)

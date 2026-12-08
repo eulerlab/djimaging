@@ -205,3 +205,15 @@ def test_as_pre_filepath_custom_dirs():
         'root', 'exp', 'pre_data', 'SMP_M1_chirp.h5')
     with pytest.raises(ValueError, match='not in pre dir'):
         fu.as_pre_filepath(os.path.join('root', 'Raw', 'SMP_M1_chirp.h5'))
+
+
+def test_lower_case_cond_columns():
+    import pandas as pd
+    from djimaging.utils.filesystem_utils import lower_case_cond_columns
+    df = pd.DataFrame(dict(field=['GCL1', 'GCL1', 'GCL2'], cond1=['C1', 'c1', None], cond2=['D2', 'd2', 'WO']))
+    out = lower_case_cond_columns(df)
+    assert list(out['cond1'][:2]) == ['c1', 'c1'] and pd.isna(out['cond1'][2])
+    assert list(out['cond2']) == ['d2', 'd2', 'wo']
+    assert list(out['field']) == ['GCL1', 'GCL1', 'GCL2']  # only conditions
+    assert list(df['cond1'][:2]) == ['C1', 'c1']  # input unchanged
+    assert lower_case_cond_columns(pd.DataFrame(dict(field=['GCL1']))).columns.tolist() == ['field']

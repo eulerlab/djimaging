@@ -165,7 +165,7 @@ class DNoiseTraceTemplate(dj.Computed):
 
         data_key = key.copy()
         data_key['trace'] = trace.astype(np.float32)
-        data_key['stim_idxs'] = stim_idxs.astype(np.uint16)
+        data_key['stim_idxs'] = stim_idxs.astype(np.uint16 if stim.shape[0] <= 2 ** 16 else np.uint32)
         data_key['noise_t0'] = t0
         data_key['noise_dt'] = dt
         data_key['dt_rel_error'] = dt_rel_error
@@ -207,7 +207,7 @@ class DNoiseTraceTemplate(dj.Computed):
         ax.plot(tracetime, trace, label='output trace')
         ax.legend(loc='upper left')
         ax = ax.twinx()
-        ax.vlines(tracetime[1:][np.any(np.diff(stim, axis=0) > 0, axis=tuple(np.arange(1, stim.ndim)))], 0, 1,
+        ax.vlines(tracetime[1:][np.any(stim[1:] != stim[:-1], axis=tuple(np.arange(1, stim.ndim)))], 0, 1,
                   label='stim changes', alpha=0.1, color='k')
         ax.legend(loc='upper right')
         ax.set(xlabel='Time', title=fit_kind)

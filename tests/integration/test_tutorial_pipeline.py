@@ -18,6 +18,19 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def _check_disconnected_rois(roi_mask_table, restrictions, n_masks):
+    """check_disconnected_rois / plot_disconnected_rois run on the stored masks (also used by the motion test)."""
+    import matplotlib.pyplot as plt
+    plt.switch_backend("Agg")
+
+    problems = roi_mask_table.check_disconnected_rois(restrictions, verbose=False)
+    assert isinstance(problems, list) and len(problems) <= n_masks
+    mask_tab = roi_mask_table._stored_mask_table()
+    assert len(mask_tab & restrictions) == n_masks
+    roi_mask_table.plot_disconnected_rois((mask_tab & restrictions).keys()[0])
+    plt.close("all")
+
+
 def _check_rescan_adds_presentations_to_existing_field(tutorial_schema, key):
     """Rescanning with only_new_fields=False adds new presentations of fields that already have a RoiMask.
 
@@ -158,14 +171,20 @@ def test_tutorial_pipeline(tutorial_schema, tutorial_data_dir, dj_test_stores):
             }
     assert not count_mismatches, f"Unexpected table counts: {count_mismatches}"
 
+    _check_disconnected_rois(tutorial_schema.RoiMask(), experiment_key, n_masks=3)
+
     assert np.all((tutorial_schema.Presentation() & experiment_key).to_arrays("trigger_valid") == 1)
+    trigger_report = tutorial_schema.Presentation().check_triggers(experiment_key, only_broken=False)
+    assert len(trigger_report) == 3
+    assert (trigger_report["issues"] == "").all(), trigger_report["details"].tolist()
+    assert len(tutorial_schema.Presentation().check_triggers(experiment_key)) == 0
     assert np.all(np.isfinite((tutorial_schema.ChirpQI() & experiment_key).to_arrays("qidx")))
     assert np.all(np.isfinite((tutorial_schema.OsDsIndexes() & experiment_key).to_arrays("ds_index")))
     assert np.all(np.isfinite((tutorial_schema.OsDsIndexes() & experiment_key).to_arrays("os_index")))
 
     with numpy_seed(42):
-        tutorial_schema.Baden16TracesV2().populate(experiment_key, display_progress=False)
-    baden_traces = (tutorial_schema.Baden16TracesV2() & experiment_key).to_dicts()
+        tutorial_schema.Baden16TracesV3().populate(experiment_key, display_progress=False)
+    baden_traces = (tutorial_schema.Baden16TracesV3() & experiment_key).to_dicts()
     assert len(baden_traces) == 2
 
     # Exercise classifier loading and population with a model trained in this environment.

@@ -19,7 +19,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from djimaging.utils.dj_storage import load_array
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction
 from djimaging.utils.trace_utils import get_mean_dt
 
 
@@ -110,8 +110,7 @@ class SineSpotFeaturesTemplate(dj.Computed):
         plt.show()
 
     def plot(self, restriction=None):
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         response_spot_small = (self & restriction).to_arrays("response_spot_small")
         response_spot_large = (self & restriction).to_arrays("response_spot_large")
@@ -154,7 +153,8 @@ def compute_sinespot_response_matrix(trace, times, triggertimes, ntrigger_rep, d
 
     for i, tt_rep in enumerate(tt_reps):
         splits, splits_time, splits_triggertime, _ = split_trace_by_reps(
-            trace=norm_trace, times=times, triggertimes=tt_rep, ntrigger_rep=1, delay=delay, atol=0.05,
+            # The closest frame can be dt/2 away: a fixed atol of 0.05 s fails below 10 Hz
+            trace=norm_trace, times=times, triggertimes=tt_rep, ntrigger_rep=1, delay=delay, atol=max(0.05, dt),
             allow_drop_last=False)
 
         response_rep_x_cond[i, :] = np.median(splits[:n_frames, :], axis=0)

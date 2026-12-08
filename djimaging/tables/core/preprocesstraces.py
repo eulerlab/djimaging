@@ -11,7 +11,7 @@ from scipy import signal
 
 from djimaging.utils import filter_utils, math_utils, plot_utils, trace_utils
 from djimaging.utils.dj_storage import load_array
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction, has_restriction_title
 from djimaging.utils.filter_utils import lowpass_filter_trace
 from djimaging.utils.plot_utils import plot_trace_and_trigger, prep_long_title
 
@@ -333,15 +333,14 @@ class PreprocessTracesTemplate(dj.Computed):
         sort : bool, optional
             Whether to sort traces before plotting. Default is True.
         """
-        if restriction is None:
-            restriction = dict()
+        restriction = key_restriction(restriction)
 
         preprocess_traces = (self & restriction).to_arrays("pp_trace")
         preprocess_traces = math_utils.padded_vstack(preprocess_traces, cval=np.nan)
         n = preprocess_traces.shape[0]
 
         fig, ax = plt.subplots(1, 1, figsize=(10, 1 + np.minimum(n * 0.1, 10)))
-        if len(restriction) > 0:
+        if has_restriction_title(restriction):
             plot_utils.set_long_title(fig=fig, title=restriction)
 
         sort_idxs = trace_utils.argsort_traces(preprocess_traces, ignore_nan=True) if sort else np.arange(n)

@@ -101,9 +101,11 @@ class RetinalFieldLocationFromTableTemplate(dj.Computed):
     def make(self, key):
         params = (self.params_table() & key).fetch1()
 
-        with open_object(params['table_path'], mode='r', store=self.params_table.store) as f:
+        # <attach> fetch returns the path of the extracted local copy (relative to the cwd by default)
+        with open_object(params['table_path'], mode='r') as f:
             df = pd.read_csv(f)
-        df.date = df.date.apply(lambda x: datetime.date(datetime.strptime(str(x), '%Y%m%d')))
+        df[params['col_date']] = df[params['col_date']].apply(
+            lambda x: datetime.date(datetime.strptime(str(x), '%Y%m%d')))
         df.head()
 
         exp_idx = \

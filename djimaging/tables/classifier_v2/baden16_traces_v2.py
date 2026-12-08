@@ -64,7 +64,10 @@ class Baden16TracesV2Template(dj.Computed):
     @property
     def key_source(self):
         try:
-            return ((self.traces_table & dict(stim_name=self._stim_name_chirp)).proj(chirp_stim_name='stim_name') *
+            # Only valid traces (as PreprocessTraces): in motion mode, traces with frames without any valid pixel are
+            # NaN there and stored with trace_valid=0.
+            return ((self.traces_table & dict(stim_name=self._stim_name_chirp) & 'trace_valid=1' & 'trigger_valid=1'
+                     ).proj(chirp_stim_name='stim_name') *
                     (self.osds_table & dict(stim_name=self._stim_name_bar)).proj(bar_stim_name='stim_name'))
         except (AttributeError, TypeError):
             pass

@@ -1,3 +1,4 @@
+import os
 from configparser import ConfigParser
 from typing import Optional, Tuple
 
@@ -6,7 +7,7 @@ import numpy as np
 
 # Module import (not `from ... import name`): wparams_utils indirectly imports this module, see test_scanm_import_order
 from djimaging.utils.scanm import wparams_utils
-from djimaging.utils.mask_format_utils import as_python_format
+from djimaging.utils.mask_format_utils import as_python_format, repair_igor_format
 from djimaging.utils.scanm.roi_utils import get_roi2trace
 
 
@@ -136,6 +137,8 @@ def load_roi_mask(filepath: str, ignore_not_found: bool = False) -> Optional[np.
             roi_mask = extract_roi_mask(h5_file, ignore_not_found=ignore_not_found)
     except OSError as e:
         raise OSError(f"Error loading file {filepath}: {e}")
+    if roi_mask is not None:
+        roi_mask = repair_igor_format(roi_mask, name=os.path.basename(str(filepath)))
     return roi_mask
 
 

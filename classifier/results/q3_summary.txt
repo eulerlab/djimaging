@@ -1,0 +1,184 @@
+scripts/b16_q3.py --n-jobs 16
+cells 11210, training 7979; chirp_avg/max|.| vs training chirp max|diff| 0.00e+00
+training cells with recomputed traces: 6095 (2013 3529, 2014-15 2566; field r < 0.4: 1132)
+  recomp_fit      corr with training chirp: median 0.841, reproducing fields 0.880
+  recomp_nominal  corr with training chirp: median 0.829, reproducing fields 0.871
+  ppv2_d27        corr with training chirp: median 0.669, reproducing fields 0.750
+  ppv2_d65        corr with training chirp: median 0.684, reproducing fields 0.762
+  ppv2_dfield     corr with training chirp: median 0.684, reproducing fields 0.762
+shipped train_x (7979, 30) == features of training cells: True; train_y == labels: True; feature bases equal: True, True
+out-of-fold: 5-fold stratified (seed 0), n_estimators as shipped
+
+== shipped: cluster accuracy vs final_idx (rows: chirp variant) ==
+subset          train_all  common  common_2013  common_2014_15  common_reproduce  common_low_r  common_reproduce_2013  common_reproduce_2014_15  common_cell_r>0.8  common:same_as_mat_pred
+variant                                                                                                                                                                                    
+mat                 0.994   0.995        0.996           0.994             0.995         0.996                  0.997                     0.994              0.995                      NaN
+recomp_fit          0.671   0.671        0.652           0.697             0.776         0.209                  0.761                     0.798              0.855                    0.674
+recomp_nominal      0.672   0.672        0.655           0.696             0.780         0.199                  0.763                     0.803              0.855                    0.675
+ppv2_d27            0.647   0.647        0.632           0.668             0.751         0.191                  0.736                     0.771              0.829                    0.650
+ppv2_d65            0.644   0.644        0.628           0.668             0.749         0.187                  0.732                     0.773              0.830                    0.648
+ppv2_dfield         0.644   0.644        0.627           0.667             0.748         0.187                  0.731                     0.772              0.830                    0.647
+
+== shipped: group accuracy ==
+subset          train_all  common  common_2013  common_2014_15  common_reproduce  common_low_r  common_reproduce_2013  common_reproduce_2014_15  common_cell_r>0.8  common:same_as_mat_pred
+variant                                                                                                                                                                                    
+mat                 0.996   0.996        0.997           0.996             0.996         0.996                  0.997                     0.995              0.996                      NaN
+recomp_fit          0.711   0.711        0.690           0.740             0.816         0.250                  0.801                     0.838              0.885                    0.714
+recomp_nominal      0.712   0.712        0.692           0.739             0.819         0.241                  0.803                     0.842              0.886                    0.715
+ppv2_d27            0.688   0.688        0.670           0.712             0.792         0.231                  0.778                     0.812              0.860                    0.691
+ppv2_d65            0.686   0.686        0.668           0.712             0.791         0.228                  0.775                     0.814              0.861                    0.689
+ppv2_dfield         0.686   0.686        0.668           0.711             0.791         0.228                  0.775                     0.813              0.861                    0.689
+
+== oof: cluster accuracy vs final_idx (rows: chirp variant) ==
+subset          train_all  common  common_2013  common_2014_15  common_reproduce  common_low_r  common_reproduce_2013  common_reproduce_2014_15  common_cell_r>0.8  common:same_as_mat_pred
+variant                                                                                                                                                                                    
+mat                 0.750   0.760        0.770           0.746             0.763         0.747                  0.775                     0.746              0.770                      NaN
+recomp_fit          0.542   0.542        0.538           0.549             0.623         0.189                  0.622                     0.624              0.688                    0.614
+recomp_nominal      0.541   0.541        0.539           0.543             0.624         0.177                  0.625                     0.622              0.688                    0.611
+ppv2_d27            0.528   0.528        0.526           0.530             0.609         0.175                  0.610                     0.607              0.675                    0.597
+ppv2_d65            0.529   0.529        0.524           0.535             0.610         0.174                  0.608                     0.612              0.677                    0.594
+ppv2_dfield         0.529   0.529        0.525           0.534             0.610         0.174                  0.608                     0.612              0.677                    0.594
+
+== oof: group accuracy ==
+subset          train_all  common  common_2013  common_2014_15  common_reproduce  common_low_r  common_reproduce_2013  common_reproduce_2014_15  common_cell_r>0.8  common:same_as_mat_pred
+variant                                                                                                                                                                                    
+mat                 0.782   0.786        0.794           0.774             0.788         0.776                  0.798                     0.774              0.800                      NaN
+recomp_fit          0.593   0.593        0.587           0.601             0.676         0.228                  0.677                     0.675              0.735                    0.659
+recomp_nominal      0.590   0.590        0.586           0.595             0.675         0.216                  0.676                     0.672              0.733                    0.655
+ppv2_d27            0.581   0.581        0.577           0.586             0.665         0.213                  0.666                     0.663              0.723                    0.645
+ppv2_d65            0.581   0.581        0.574           0.590             0.665         0.212                  0.663                     0.668              0.723                    0.642
+ppv2_dfield         0.581   0.581        0.574           0.590             0.665         0.212                  0.663                     0.667              0.723                    0.642
+
+== n per subset ==
+subset
+train_all                   7979
+common                      6095
+common_2013                 3529
+common_2014_15              2566
+common_reproduce            4963
+common_low_r                1132
+common_reproduce_2013       2887
+common_reproduce_2014_15    2076
+common_cell_r>0.8           3518
+common:same_as_mat_pred     6095
+
+== all rows ==
+       model         variant                    subset     n  acc_cluster  acc_group  acc_super   p_max
+0    shipped             mat                 train_all  7979       0.9939     0.9956     0.9984  0.7807
+1    shipped             mat                    common  6095       0.9954     0.9964     0.9985  0.7823
+2    shipped             mat               common_2013  3529       0.9963     0.9969     0.9989  0.7854
+3    shipped             mat            common_2014_15  2566       0.9942     0.9957     0.9981  0.7780
+4    shipped             mat          common_reproduce  4963       0.9954     0.9964     0.9988  0.7833
+5    shipped             mat              common_low_r  1132       0.9956     0.9965     0.9973  0.7776
+6    shipped             mat     common_reproduce_2013  2887       0.9965     0.9972     0.9993  0.7867
+7    shipped             mat  common_reproduce_2014_15  2076       0.9937     0.9952     0.9981  0.7787
+8    shipped             mat         common_cell_r>0.8  3518       0.9949     0.9963     0.9986  0.7848
+9    shipped      recomp_fit                 train_all  6095       0.6710     0.7111     0.8036  0.6639
+10   shipped      recomp_fit                    common  6095       0.6710     0.7111     0.8036  0.6639
+11   shipped      recomp_fit               common_2013  3529       0.6523     0.6900     0.7900  0.6625
+12   shipped      recomp_fit            common_2014_15  2566       0.6968     0.7401     0.8223  0.6658
+13   shipped      recomp_fit          common_reproduce  4963       0.7763     0.8162     0.8837  0.6771
+14   shipped      recomp_fit              common_low_r  1132       0.2094     0.2500     0.4523  0.6059
+15   shipped      recomp_fit     common_reproduce_2013  2887       0.7607     0.8008     0.8760  0.6742
+16   shipped      recomp_fit  common_reproduce_2014_15  2076       0.7982     0.8377     0.8945  0.6811
+17   shipped      recomp_fit         common_cell_r>0.8  3518       0.8547     0.8852     0.9358  0.7058
+18   shipped      recomp_fit   common:same_as_mat_pred  6095       0.6745     0.7139        NaN     NaN
+19   shipped  recomp_nominal                 train_all  6095       0.6719     0.7119     0.8015  0.6623
+20   shipped  recomp_nominal                    common  6095       0.6719     0.7119     0.8015  0.6623
+21   shipped  recomp_nominal               common_2013  3529       0.6546     0.6920     0.7897  0.6601
+22   shipped  recomp_nominal            common_2014_15  2566       0.6956     0.7393     0.8176  0.6655
+23   shipped  recomp_nominal          common_reproduce  4963       0.7798     0.8193     0.8835  0.6756
+24   shipped  recomp_nominal              common_low_r  1132       0.1988     0.2412     0.4417  0.6042
+25   shipped  recomp_nominal     common_reproduce_2013  2887       0.7634     0.8033     0.8774  0.6716
+26   shipped  recomp_nominal  common_reproduce_2014_15  2076       0.8025     0.8415     0.8921  0.6812
+27   shipped  recomp_nominal         common_cell_r>0.8  3518       0.8553     0.8860     0.9360  0.7036
+28   shipped  recomp_nominal   common:same_as_mat_pred  6095       0.6753     0.7147        NaN     NaN
+29   shipped        ppv2_d27                 train_all  6095       0.6469     0.6879     0.7859  0.6534
+30   shipped        ppv2_d27                    common  6095       0.6469     0.6879     0.7859  0.6534
+31   shipped        ppv2_d27               common_2013  3529       0.6319     0.6704     0.7798  0.6512
+32   shipped        ppv2_d27            common_2014_15  2566       0.6676     0.7120     0.7942  0.6563
+33   shipped        ppv2_d27          common_reproduce  4963       0.7510     0.7921     0.8674  0.6655
+34   shipped        ppv2_d27              common_low_r  1132       0.1908     0.2314     0.4284  0.6005
+35   shipped        ppv2_d27     common_reproduce_2013  2887       0.7364     0.7776     0.8656  0.6614
+36   shipped        ppv2_d27  common_reproduce_2014_15  2076       0.7712     0.8121     0.8699  0.6711
+37   shipped        ppv2_d27         common_cell_r>0.8  3518       0.8292     0.8596     0.9215  0.6910
+38   shipped        ppv2_d27   common:same_as_mat_pred  6095       0.6502     0.6906        NaN     NaN
+39   shipped        ppv2_d65                 train_all  6095       0.6445     0.6865     0.7849  0.6548
+40   shipped        ppv2_d65                    common  6095       0.6445     0.6865     0.7849  0.6548
+41   shipped        ppv2_d65               common_2013  3529       0.6277     0.6679     0.7784  0.6533
+42   shipped        ppv2_d65            common_2014_15  2566       0.6676     0.7120     0.7938  0.6570
+43   shipped        ppv2_d65          common_reproduce  4963       0.7487     0.7911     0.8668  0.6672
+44   shipped        ppv2_d65              common_low_r  1132       0.1873     0.2279     0.4258  0.6007
+45   shipped        ppv2_d65     common_reproduce_2013  2887       0.7316     0.7749     0.8639  0.6637
+46   shipped        ppv2_d65  common_reproduce_2014_15  2076       0.7726     0.8136     0.8709  0.6720
+47   shipped        ppv2_d65         common_cell_r>0.8  3518       0.8300     0.8607     0.9227  0.6928
+48   shipped        ppv2_d65   common:same_as_mat_pred  6095       0.6477     0.6891        NaN     NaN
+49   shipped     ppv2_dfield                 train_all  6095       0.6438     0.6861     0.7844  0.6548
+50   shipped     ppv2_dfield                    common  6095       0.6438     0.6861     0.7844  0.6548
+51   shipped     ppv2_dfield               common_2013  3529       0.6271     0.6679     0.7781  0.6533
+52   shipped     ppv2_dfield            common_2014_15  2566       0.6668     0.7112     0.7931  0.6569
+53   shipped     ppv2_dfield          common_reproduce  4963       0.7479     0.7907     0.8662  0.6671
+54   shipped     ppv2_dfield              common_low_r  1132       0.1873     0.2279     0.4258  0.6008
+55   shipped     ppv2_dfield     common_reproduce_2013  2887       0.7309     0.7749     0.8635  0.6638
+56   shipped     ppv2_dfield  common_reproduce_2014_15  2076       0.7717     0.8126     0.8699  0.6718
+57   shipped     ppv2_dfield         common_cell_r>0.8  3518       0.8300     0.8610     0.9224  0.6929
+58   shipped     ppv2_dfield   common:same_as_mat_pred  6095       0.6471     0.6888        NaN     NaN
+59       oof             mat                 train_all  7979       0.7502     0.7817     0.8660  0.6170
+60       oof             mat                    common  6095       0.7600     0.7857     0.8673  0.6158
+61       oof             mat               common_2013  3529       0.7705     0.7940     0.8736  0.6204
+62       oof             mat            common_2014_15  2566       0.7455     0.7744     0.8585  0.6096
+63       oof             mat          common_reproduce  4963       0.7628     0.7880     0.8696  0.6189
+64       oof             mat              common_low_r  1132       0.7473     0.7756     0.8569  0.6026
+65       oof             mat     common_reproduce_2013  2887       0.7749     0.7981     0.8781  0.6251
+66       oof             mat  common_reproduce_2014_15  2076       0.7461     0.7741     0.8579  0.6102
+67       oof             mat         common_cell_r>0.8  3518       0.7698     0.7996     0.8823  0.6275
+68       oof      recomp_fit                 train_all  6095       0.5424     0.5929     0.7299  0.5982
+69       oof      recomp_fit                    common  6095       0.5424     0.5929     0.7299  0.5982
+70       oof      recomp_fit               common_2013  3529       0.5375     0.5869     0.7297  0.6001
+71       oof      recomp_fit            common_2014_15  2566       0.5491     0.6013     0.7303  0.5957
+72       oof      recomp_fit          common_reproduce  4963       0.6230     0.6762     0.7969  0.6017
+73       oof      recomp_fit              common_low_r  1132       0.1890     0.2279     0.4364  0.5833
+74       oof      recomp_fit     common_reproduce_2013  2887       0.6224     0.6772     0.8036  0.6030
+75       oof      recomp_fit  common_reproduce_2014_15  2076       0.6238     0.6749     0.7876  0.5998
+76       oof      recomp_fit         common_cell_r>0.8  3518       0.6879     0.7345     0.8485  0.6215
+77       oof      recomp_fit   common:same_as_mat_pred  6095       0.6138     0.6587        NaN     NaN
+78       oof  recomp_nominal                 train_all  6095       0.5406     0.5897     0.7267  0.5963
+79       oof  recomp_nominal                    common  6095       0.5406     0.5897     0.7267  0.5963
+80       oof  recomp_nominal               common_2013  3529       0.5387     0.5857     0.7297  0.5976
+81       oof  recomp_nominal            common_2014_15  2566       0.5433     0.5951     0.7225  0.5945
+82       oof  recomp_nominal          common_reproduce  4963       0.6236     0.6748     0.7955  0.5994
+83       oof  recomp_nominal              common_low_r  1132       0.1767     0.2164     0.4249  0.5826
+84       oof  recomp_nominal     common_reproduce_2013  2887       0.6245     0.6765     0.8050  0.6001
+85       oof  recomp_nominal  common_reproduce_2014_15  2076       0.6224     0.6724     0.7823  0.5984
+86       oof  recomp_nominal         common_cell_r>0.8  3518       0.6882     0.7328     0.8474  0.6194
+87       oof  recomp_nominal   common:same_as_mat_pred  6095       0.6112     0.6555        NaN     NaN
+88       oof        ppv2_d27                 train_all  6095       0.5281     0.5808     0.7201  0.5919
+89       oof        ppv2_d27                    common  6095       0.5281     0.5808     0.7201  0.5919
+90       oof        ppv2_d27               common_2013  3529       0.5265     0.5772     0.7254  0.5931
+91       oof        ppv2_d27            common_2014_15  2566       0.5304     0.5857     0.7128  0.5902
+92       oof        ppv2_d27          common_reproduce  4963       0.6087     0.6647     0.7892  0.5949
+93       oof        ppv2_d27              common_low_r  1132       0.1749     0.2129     0.4170  0.5787
+94       oof        ppv2_d27     common_reproduce_2013  2887       0.6096     0.6661     0.7998  0.5954
+95       oof        ppv2_d27  common_reproduce_2014_15  2076       0.6074     0.6628     0.7746  0.5943
+96       oof        ppv2_d27         common_cell_r>0.8  3518       0.6748     0.7229     0.8431  0.6112
+97       oof        ppv2_d27   common:same_as_mat_pred  6095       0.5967     0.6446        NaN     NaN
+98       oof        ppv2_d65                 train_all  6095       0.5286     0.5806     0.7206  0.5931
+99       oof        ppv2_d65                    common  6095       0.5286     0.5806     0.7206  0.5931
+100      oof        ppv2_d65               common_2013  3529       0.5242     0.5738     0.7240  0.5954
+101      oof        ppv2_d65            common_2014_15  2566       0.5347     0.5900     0.7159  0.5900
+102      oof        ppv2_d65          common_reproduce  4963       0.6095     0.6647     0.7894  0.5964
+103      oof        ppv2_d65              common_low_r  1132       0.1740     0.2120     0.4187  0.5786
+104      oof        ppv2_d65     common_reproduce_2013  2887       0.6076     0.6626     0.7981  0.5981
+105      oof        ppv2_d65  common_reproduce_2014_15  2076       0.6122     0.6676     0.7775  0.5940
+106      oof        ppv2_d65         common_cell_r>0.8  3518       0.6771     0.7234     0.8431  0.6130
+107      oof        ppv2_d65   common:same_as_mat_pred  6095       0.5941     0.6415        NaN     NaN
+108      oof     ppv2_dfield                 train_all  6095       0.5286     0.5806     0.7211  0.5932
+109      oof     ppv2_dfield                    common  6095       0.5286     0.5806     0.7211  0.5932
+110      oof     ppv2_dfield               common_2013  3529       0.5245     0.5741     0.7251  0.5955
+111      oof     ppv2_dfield            common_2014_15  2566       0.5343     0.5896     0.7155  0.5900
+112      oof     ppv2_dfield          common_reproduce  4963       0.6095     0.6647     0.7900  0.5965
+113      oof     ppv2_dfield              common_low_r  1132       0.1740     0.2120     0.4187  0.5787
+114      oof     ppv2_dfield     common_reproduce_2013  2887       0.6079     0.6633     0.7994  0.5982
+115      oof     ppv2_dfield  common_reproduce_2014_15  2076       0.6118     0.6667     0.7770  0.5940
+116      oof     ppv2_dfield         common_cell_r>0.8  3518       0.6768     0.7234     0.8437  0.6130
+117      oof     ppv2_dfield   common:same_as_mat_pred  6095       0.5944     0.6417        NaN     NaN

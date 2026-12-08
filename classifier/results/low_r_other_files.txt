@@ -1,0 +1,4 @@
+122 Franke/20140818/1/Raw/2Q2_DN.smp best: [(np.float64(0.218), '2Q3_Chirps.smp', 0.1, np.float64(0.16)), (np.float64(0.199), '2Q0_Chirps.smp', 0.03, np.float64(0.2)), (np.float64(0.197), '2Q1_Chirps.smp', 0.1, np.float64(0.14))]
+22 Franke/20130429/1/Raw/Q6_DN.smp best: [(np.float64(0.119), 'Q1_Chirps+.smp', 0.1, np.float64(0.05)), (np.float64(0.114), 'Q5_Chirps.smp', 0.12, np.float64(0.07)), (np.float64(0.112), 'Q1_Chirps.smp', 0.11, np.float64(0.05))]
+25 Franke/20130502/1/Raw/Q1_DN.smp best: [(np.float64(0.163), 'Q3_Chirps.smp', 0.05, np.float64(0.13)), (np.float64(0.162), 'Q0_Chirps+.smp', 0.05, np.float64(0.15)), (np.float64(0.121), 'Q1_Chirps.smp', 0.86, np.float64(0.1))]
+92 Franke/20140505/1/Raw/Q2_DN.smp best: [(np.float64(0.388), 'Q2_Chirps.smp', 0.86, np.float64(0.36)), (np.float64(0.095), 'Q0_Chirps.smp', 0.12, np.float64(0.09)), (np.float64(0.09), 'Q0_Chirps2.smp', 0.11, np.float64(0.07))]

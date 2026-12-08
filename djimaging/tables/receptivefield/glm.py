@@ -62,9 +62,7 @@ class FitDoG2DRfGlm(receptivefield.FitDoG2DRFTemplate):
 """
 
 import os
-import shutil
 import tempfile
-import weakref
 from abc import abstractmethod
 
 import datajoint as dj
@@ -75,7 +73,7 @@ from tqdm.auto import tqdm
 
 from djimaging.tables.receptivefield.fast_sta import FastStaParamsTemplate, FastStaTemplate
 from djimaging.utils.dj_storage import load_array
-from djimaging.utils.dj_utils import get_primary_key
+from djimaging.utils.dj_utils import get_primary_key, key_restriction
 from djimaging.utils.receptive_fields.glm_utils import ReceptiveFieldGLM, fit_receptive_field_glm, \
     fit_receptive_field_glms, plot_rf_summary, quality_test
 
@@ -92,16 +90,40 @@ class _MemmappedArrays(dict):
 
     Worker processes open memory-mapped arrays by file name instead of receiving a copy.
     """
+    _folder = None  # Set only by from_arrays: a new folder from tempfile.mkdtemp
+    _files = ()  # The files written by from_arrays
+
+    def __del__(self):
+        # Release the memory maps before deleting their files: Windows cannot delete mapped files.
+        folder, files = self._folder, self._files
+        self.clear()
+        # Delete only the files written by from_arrays, then the folder only if it is empty: nothing else is removed
+        for file in files:
+            try:
+                os.remove(file)
+            except OSError:
+                pass
+        if folder is not None:
+            try:
+                os.rmdir(folder)
+            except OSError:
+                pass
+
+    def __reduce__(self):
+        # Copies (e.g. in worker processes) are plain dicts, so that they do not delete the files.
+        return dict, (dict(self),)
 
     @classmethod
     def from_arrays(cls, arrays: dict, prefix: str = 'djimaging_') -> '_MemmappedArrays':
         folder = tempfile.mkdtemp(prefix=prefix)
         obj = cls()
-        weakref.finalize(obj, shutil.rmtree, folder, True)
+        obj._folder = folder
+        obj._files = []
         for i, (k1, arrays_k1) in enumerate(arrays.items()):
             obj[k1] = dict()
             for j, (k2, array) in enumerate(arrays_k1.items()):
                 file = os.path.join(folder, f'{i}_{j}.npy')
+                obj._files.append(file)
                 np.save(file, array)
                 obj[k1][k2] = np.load(file, mmap_mode='r')
         return obj
@@ -439,15 +461,20 @@ class RfGlmQualityDictTemplate(dj.Computed):
             mse_test=quality_dict.get('mse_test', np.nan),
         ))
 
-    def plot(self, *restrictions) -> None:
+    def plot(self, *restrictions):
         """Fetch quality metrics as a DataFrame (no plot produced).
 
         Parameters
         ----------
         *restrictions : dict
-            Optional DataJoint restrictions to apply before fetching.
+            Optional DataJoint restrictions, all applied (AND) before fetching.
+
+        Returns
+        -------
+        pd.DataFrame
+            Quality metrics of the matching entries.
         """
-        df_q = (self & restrictions).to_pandas()
+        return (self & dj.AndList(key_restriction(list(restrictions)))).to_pandas()
 
 
 class RfGlmQualityParamsTemplate(dj.Lookup):

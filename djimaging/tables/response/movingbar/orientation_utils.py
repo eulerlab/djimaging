@@ -206,7 +206,8 @@ def compute_null_dist(dirs: np.ndarray, counts: np.ndarray, per: int, iters=1000
 
     Returns:
         p (float): p-value, fraction of the null distribution exceeding |K| (as in the original implementation,
-            i.e. without the +1 correction, so p can be 0).
+            i.e. without the +1 correction, so p can be 0). Responses that are equal for all trials (e.g. all-zero
+            snippets) carry no tuning: every permutation ties with the data, and p is 1.
         q (float): |K| of the data.
         qdistr (array): Null distribution of |K|.
     """
@@ -222,7 +223,10 @@ def compute_null_dist(dirs: np.ndarray, counts: np.ndarray, per: int, iters=1000
     shuffled_counts = flattened_counts[perm_idxs].reshape(iters, rep_n, dir_n)
     qdistr = np.abs(np.mean(shuffled_counts, axis=1) @ v)
 
-    p = np.mean(qdistr > q)
+    if np.ptp(counts) <= 1e-12 * np.max(np.abs(counts), initial=0.):
+        p = 1.  # all trials equal (up to float error): ties, no tuning; the strict > below would give 0
+    else:
+        p = np.mean(qdistr > q)
 
     return p, q, qdistr
 
