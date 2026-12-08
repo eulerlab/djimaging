@@ -24,10 +24,10 @@ from djimaging.utils.mask_utils import (
     load_preferred_roi_mask_igor, load_preferred_roi_mask_file, compare_roi_masks,
     save_roi_mask_file, load_roi_mask_file, relabel_mask, clean_rois, shift_array, add_rois,
     generate_roi_suggestions, estimate_vessel_mask, remove_vessel_rois, select_field_roi_mask,
-    to_field_roi_mask_file, mask_fit_score, shrink_rois_to_fit, _ROI_FILE_FORMAT_HELP,
+    to_field_roi_mask_file, mask_fit_score, shrink_rois_to_fit, find_disconnected_rois, _ROI_FILE_FORMAT_HELP,
 )
 from djimaging.utils.mask_format_utils import to_igor_format, to_python_format
-from djimaging.utils.plot_utils import plot_field, field_extent_and_labels
+from djimaging.utils.plot_utils import plot_field, field_extent_and_labels, plot_disconnected_rois
 
 
 class RoiMaskTemplate(dj.Manual):
@@ -1911,6 +1911,85 @@ class RoiMaskTemplate(dj.Manual):
                 print(f'Done. All {len(pres_keys)} presentation(s) are consistent.')
 
         return problems
+
+    def _stored_mask_table(self):
+        """Table with the stored masks: RoiMaskPresentation, or the field masks in motion mode."""
+        return self.RoiMaskPresentation if self._presentation_masks else self
+
+    def check_disconnected_rois(
+            self,
+            restrictions: dict | None = None,
+            connectivity: int = 2,
+            plot: bool = False,
+            gamma: float = 0.5,
+            verbose: bool = True,
+    ) -> list:
+        """Find stored ROI masks with ROIs that consist of more than one connected component.
+
+        A disconnected ROI is usually two cells under one ROI id. The ROI canvas created them when a mask was saved
+        after "Clean mask" (fixed 2026-12): ROI 1 of the mask before cleaning was written into ROI 1 of the cleaned
+        mask. Checks every mask in RoiMaskPresentation (in motion mode the field masks).
+
+        Args:
+            restrictions: Optional DataJoint restriction (e.g. a field key dict).
+            connectivity: 1: only NSEW neighbours are connected, 2: diagonal neighbours too (as in the ROI canvas).
+            plot: If True, plot each affected mask (``plot_disconnected_rois``).
+            gamma: Gamma of the background image of the plots.
+            verbose: If True, print each affected mask and a summary.
+
+        Returns:
+            A list of dicts, one per affected mask, with ``'key'``, ``'roi_ids'`` (disconnected ROI ids, which are the
+            ``roi_id`` of the Roi table), ``'part_sizes'`` (ROI id -> pixel counts of its parts) and
+            ``'roi_mask_file'``.
+
+        Example::
+
+            problems = roi_mask_table.check_disconnected_rois(plot=True)
+        """
+        mask_tab = self._stored_mask_table()
+        keys = (mask_tab & (restrictions or dict())).proj().to_dicts()
+
+        problems = []
+        for key in keys:
+            roi_mask, roi_mask_file = (mask_tab & key).fetch1('roi_mask', 'roi_mask_file')
+            part_sizes = find_disconnected_rois(to_python_format(load_array(roi_mask)), connectivity=connectivity)
+            if not part_sizes:
+                continue
+            problems.append(dict(key=key, roi_ids=sorted(part_sizes), part_sizes=part_sizes,
+                                 roi_mask_file=str(roi_mask_file)))
+            if verbose:
+                print(f'{key}: disconnected ROI(s) {sorted(part_sizes)}, part sizes {part_sizes} ({roi_mask_file})')
+            if plot:
+                self.plot_disconnected_rois(key, connectivity=connectivity, gamma=gamma)
+
+        if verbose:
+            print(f'{len(problems)} of {len(keys)} mask(s) have disconnected ROIs (connectivity={connectivity}).')
+        return problems
+
+    def plot_disconnected_rois(self, key: dict | None = None, connectivity: int = 2, gamma: float = 0.5) -> None:
+        """Plot the disconnected ROIs of one stored mask over the stack average of its presentation.
+
+        Args:
+            key: Key of a mask in RoiMaskPresentation (in motion mode of a field mask). If None, the first one.
+            connectivity: See ``check_disconnected_rois``.
+            gamma: Gamma of the background image.
+        """
+        import matplotlib.pyplot as plt
+
+        mask_tab = self._stored_mask_table()
+        key = get_primary_key(table=mask_tab.proj(), key=key)
+        roi_mask = to_python_format(load_array((mask_tab & key).fetch1('roi_mask')))
+        pres_key = (self.presentation_table & (mask_tab & key)).fetch1('KEY')  # in motion mode: of the field mask
+        npixartifact, scan_type = (self.field_table & pres_key).fetch1('npixartifact', 'scan_type')
+        data_name, _ = self.userinfo_table().get_stack_names(pres_key)
+        try:
+            ch_average = load_array(
+                (self.presentation_table.StackAverages & pres_key & dict(ch_name=data_name)).fetch1('ch_average'))
+        except dj.DataJointError:
+            ch_average = None
+        plot_disconnected_rois(roi_mask, ch_average, connectivity=connectivity, scan_type=scan_type,
+                               npixartifact=npixartifact, gamma=gamma, title=key)
+        plt.show()
 
     def _add_field_roi_masks(
             self,

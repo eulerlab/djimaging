@@ -10,6 +10,7 @@ import pytest
 from tests.fixtures.dj_test_db import new_test_schema
 
 from djimaging.utils.dj_storage import load_array
+from tests.integration.test_tutorial_pipeline import _check_disconnected_rois
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("DJ_TEST_MYSQL") != "1",
@@ -66,6 +67,7 @@ def test_motion_pipeline(motion_schema, tutorial_data_dir):
     assert abs(row['align_dx']) <= s.RoiMask._field_mask_max_offset
     assert abs(row['align_dy']) <= s.RoiMask._field_mask_max_offset
     assert s.RoiMask().check_filesystem_consistency(experiment_key, verbose=False) == []
+    _check_disconnected_rois(s.RoiMask(), experiment_key, n_masks=1)  # field mask only
 
     # The prepared (aligned) field mask is saved to files and the entry references them; the mask is unchanged
     export = s.RoiMask().export_field_roi_masks(experiment_key, roi_mask_dir="PreparedROIs", verbose=False)

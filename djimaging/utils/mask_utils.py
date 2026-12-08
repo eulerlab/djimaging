@@ -440,6 +440,35 @@ def fix_disconnected_rois(mask: np.ndarray, connectivity: int = 2,
         return mask_new
 
 
+def find_disconnected_rois(mask: np.ndarray, connectivity: int = 2) -> dict[int, list[int]]:
+    """Find ROIs that consist of more than one connected component.
+
+    Such ROIs are usually two cells under one label, e.g. from the ROI canvas bug (fixed 2026-12) where "Clean mask"
+    followed by a save merged two ROIs.
+
+    Parameters
+    ----------
+    mask : np.ndarray
+        2-D integer ROI mask in Python format (0 = background, ROI ids > 0).
+    connectivity : int, optional
+        1: only NSEW neighbours are connected, 2: diagonal neighbours too (as in the ROI canvas). Default is 2.
+
+    Returns
+    -------
+    dict[int, list[int]]
+        ROI id -> pixel counts of its parts (largest first), for every disconnected ROI. Empty if there is none.
+    """
+    from skimage.measure import label
+
+    mask = np.asarray(mask)
+    disconnected = dict()
+    for roi_id in np.unique(mask[mask > 0]):
+        parts, n_parts = label(mask == roi_id, connectivity=connectivity, return_num=True)
+        if n_parts > 1:
+            disconnected[int(roi_id)] = sorted(np.bincount(parts.ravel())[1:].tolist(), reverse=True)
+    return disconnected
+
+
 def remove_small_rois(mask: np.ndarray, min_size: int = 3, verbose: bool = True) -> np.ndarray:
     """Remove all ROIs below the minimum pixel count from the mask.
 
