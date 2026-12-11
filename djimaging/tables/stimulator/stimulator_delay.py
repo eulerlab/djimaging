@@ -114,8 +114,10 @@ class LightArtifactDelayTemplate(dj.Computed):
     def files(self) -> pd.DataFrame:
         """One row per measured presentation with the assigned stimulator and its table delay."""
         stimulator_table = self.experiment_stimulator_table.stimulator_table
-        # proj first: ExperimentStimulator and Stimulator both have a non-key `confidence`
-        assigned = self.experiment_stimulator_table.proj() * stimulator_table.proj('stimulator_delay_ms', 'setupid')
+        # proj first: ExperimentStimulator and Stimulator both have a non-key `confidence`.
+        # Keep the non-key stimulator_id, else the join pairs each experiment with every Stimulator.
+        assigned = (self.experiment_stimulator_table.proj('stimulator_id')
+                    * stimulator_table.proj('stimulator_delay_ms', 'setupid'))
         return (self * assigned).to_pandas().reset_index()
 
     def experiments(self) -> pd.DataFrame:
