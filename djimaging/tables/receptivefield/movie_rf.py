@@ -332,7 +332,7 @@ class MovieRfTemplate(dj.Computed):
             if infos:
                 fit_info.update({k: np.array([d[k] for d in infos]) for k in ('n_iter', 'converged', 'res')})
             entries.append(dict(
-                **key, **rf_key, rf=strf.astype(np.float32), rf_time=movie['rf_time'],
+                **{**key, **rf_key}, rf=strf.astype(np.float32), rf_time=movie['rf_time'],
                 intercept=_finite_or_none(res['intercepts'][i, best]), best_alpha_idx=best,
                 best_alpha=float(alphas[best]), best_cc=_finite_or_none(np.nanmean(res['test_cc'][i, best])),
                 test_cc=res['test_cc'][i].astype(np.float32), test_mse=res['test_mse'][i].astype(np.float32),
