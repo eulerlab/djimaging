@@ -163,3 +163,40 @@ def test_attach_movie():
     assert not movie_rf.attach_movie(stimulus, 'mc02', movie, mouse_cam_stim_dict())
     with pytest.raises(ValueError, match='misses'):
         movie_rf.attach_movie(stimulus, 'mc02', movie, dict(nframes_per_trigger=150), overwrite=True)
+
+
+@pytest.mark.parametrize('method', ['ridge', 'group_lasso'])
+def test_make_compute_field_selection_and_smoothness(method):
+    if method == 'group_lasso':
+        pytest.importorskip('jax')
+    rng = np.random.default_rng(2)
+    movie, traces, tracetime = _simulate(rng)
+    movie_rf._MOVIE_CACHE.clear()
+    alphas = np.logspace(-3, 2, 6) if method == 'ridge' else np.logspace(-3, 0, 4)
+    params = _params(method=method, alphas=alphas, smooth_s=0.1, alpha_selection='field')
+    table = _make_table(movie, params)
+    key = dict(stim_name='mc', movie_rf_params_id=1, field_id=1)
+    entries, = table.make_compute(key, _fetched(traces, tracetime, np.arange(N_CLIPS) * CLIP_S + 0.002))
+    best = {e['best_alpha_idx'] for e in entries}
+    assert len(best) == 1  # one penalty for the presentation
+    # Undefined test cc (constant prediction, e.g. all weights zero) counts as 0
+    mean_cc = np.mean([np.nan_to_num(np.nanmean(e['test_cc'], axis=1), nan=0.) for e in entries], axis=0)
+    assert best == {int(np.argmax(mean_cc))}
+    for entry in entries:
+        t, y, x, c = np.unravel_index(np.argmax(np.abs(entry['rf'])), entry['rf'].shape)
+        assert abs(int(y) - 4) <= 1 and abs(int(x) - 6) <= 1 and int(c) == 0
+
+
+def test_add_default_smoothness_and_selection_defaults():
+    class _Params(movie_rf.MovieRfParamsTemplate):
+        stimulus_table = None
+
+    inserted = []
+    params = object.__new__(_Params)
+    params.insert1 = lambda row, **kw: inserted.append(row)
+    params.add_default(stim_names=['mc'], method='group_lasso')
+    params.add_default(stim_names=['mc'], method='ridge', alpha_selection='roi')
+    assert inserted[0]['smooth_s'] == 0.1 and inserted[0]['alpha_selection'] == 'field'
+    assert inserted[1]['smooth_s'] == 0. and inserted[1]['alpha_selection'] == 'roi'
+    with pytest.raises(ValueError, match='alpha_selection'):
+        params.add_default(stim_names=['mc'], alpha_selection='best')

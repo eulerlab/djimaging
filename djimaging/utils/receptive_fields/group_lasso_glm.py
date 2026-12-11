@@ -4,7 +4,10 @@ Model: ``y ~ relu(X w + b)`` with ``X`` a pre-computed design matrix (e.g. a mov
 basis, see `movie_rf_utils.compute_basis_features`). Cost: ``mean((y - y_pred) ** 2) + beta * sum_g ||w_g||_2`` over
 groups of ``group_size`` consecutive features (e.g. the colors of one spatio-temporal basis function), so a group is
 zero or non-zero as a whole and the penalty does not favor one feature of a group (a plain lasso, ``group_size = 1``,
-tends to keep only the stronger of correlated features, e.g. of the colors).
+tends to keep only the stronger of correlated features, e.g. of the colors). Optionally plus a spatial smoothness
+penalty ``gamma w' Q w`` (squared second differences of the basis weights along y and x, see
+`movie_rf_utils.spatial_smoothness_matrix`), which is part of the smooth part of the cost (gradient step), not of the
+proximal step.
 
 Solver: FISTA (`fit_fista`), i.e. proximal gradient steps (block soft-thresholding, so groups are exactly zero where
 the penalty wins) with Nesterov momentum and adaptive restart, with a diagonal (Jacobi) preconditioner.
@@ -61,11 +64,25 @@ def _group_norm(w, group_size):
     return jnp.repeat(norms, group_size, axis=0)
 
 
-def _costs(p, x, y, beta, group_size):
-    """Per-response MSE plus group-lasso penalty ``beta * sum_g ||w_g||_2``."""
+def _apply_smoothness(w, q_y, q_x, basis_shape):
+    """``Q w`` of the spatial smoothness penalty for weights ``(n_features, n_responses)`` with features ordered
+    ``basis_shape = (n_bt, n_by, n_bx, n_colors)``, from the small ``D'D`` matrices ``q_y``, ``q_x`` (no
+    ``n_features x n_features`` matrix)."""
+    w5 = w.reshape(*basis_shape, -1)
+    out = jnp.einsum('ij,tjxcr->tixcr', q_y, w5) + jnp.einsum('ij,tyjcr->tyicr', q_x, w5)
+    return out.reshape(w.shape)
+
+
+def _costs(p, x, y, beta, group_size, smooth=None):
+    """Per-response MSE plus group-lasso penalty ``beta * sum_g ||w_g||_2`` (plus ``gamma * w' Q w``)."""
     mse = jnp.mean((y - _forwardpass(p, x)) ** 2, axis=0)
     penalty = jnp.sum(_group_norm(p['stimulus'], group_size), axis=0) / group_size  # each group norm repeated
-    return mse + beta * penalty
+    cost = mse + beta * penalty
+    if smooth is not None:
+        w = p['stimulus']
+        cost = cost + smooth['gamma'] * jnp.sum(w * _apply_smoothness(w, smooth['q_y'], smooth['q_x'],
+                                                                      smooth['basis_shape']), axis=0)
+    return cost
 
 
 def compute_beta_max(x, y, group_size):
@@ -126,9 +143,10 @@ def _gradient_mapping(w, vw, gw, beta, step_w, group_size):
 
 
 @functools.lru_cache(maxsize=None)
-def _get_fista_chunk_runner(num_iters, gtol, tolerance, min_iters, group_size):
+def _get_fista_chunk_runner(num_iters, gtol, tolerance, min_iters, group_size, basis_shape=None):
     """`run_chunk` performs `_CHUNK_SIZE` FISTA steps (with adaptive restart) and updates the per-response stopping
-    state. Compiled once per settings and input shapes."""
+    state. Compiled once per settings and input shapes. With ``basis_shape``, the gradient includes the smoothness
+    penalty (``gamma``, ``q_y``, ``q_x`` in the data)."""
 
     def body(data, s, i):
         x, y, beta, step_w, step_b = data['x'], data['y'], data['beta'], data['step_w'], data['step_b']
@@ -137,6 +155,8 @@ def _get_fista_chunk_runner(num_iters, gtol, tolerance, min_iters, group_size):
         out = x @ s['zw'] + s['zb']
         r = jnp.where(out > 0., out - y, 0.)
         gw, gb = (2. / n) * (x.T @ r), (2. / n) * r.sum(axis=0)
+        if basis_shape is not None:
+            gw = gw + 2. * data['gamma'] * _apply_smoothness(s['zw'], data['q_y'], data['q_x'], basis_shape)
         # proximal step: block soft-thresholding of the weights, the intercept is not penalized
         vw = s['zw'] - step_w * gw
         w = _prox(vw, beta, step_w, group_size)
@@ -168,7 +188,8 @@ def _get_fista_chunk_runner(num_iters, gtol, tolerance, min_iters, group_size):
     return run_chunk
 
 
-def fit_fista(x, y, w0, b0, beta, steps, g_scale, group_size, num_iters=5000, gtol=1e-3, tolerance=3, min_iters=10):
+def fit_fista(x, y, w0, b0, beta, steps, g_scale, group_size, num_iters=5000, gtol=1e-3, tolerance=3, min_iters=10,
+              smooth=None):
     """Minimize the cost of each response with FISTA (accelerated proximal gradient with adaptive restart) from
     ``(w0, b0)``. Groups of weights are exactly zero where the penalty wins.
 
@@ -194,6 +215,9 @@ def fit_fista(x, y, w0, b0, beta, steps, g_scale, group_size, num_iters=5000, gt
         Gradient scale per response ``(n_responses,)``, e.g. ``beta_max``.
     group_size : int
         Number of consecutive features per group.
+    smooth : dict or None
+        Spatial smoothness penalty ``gamma w' Q w``: ``gamma`` (float), ``q_y``, ``q_x`` (``D'D`` along y and x) and
+        ``basis_shape`` (tuple), see `fit_group_lasso_path`. The steps must account for its curvature.
 
     Returns
     -------
@@ -201,10 +225,15 @@ def fit_fista(x, y, w0, b0, beta, steps, g_scale, group_size, num_iters=5000, gt
         Weights, intercepts and a list of info dicts per response (``n_iter``, ``n_restart``, ``res`` = last relative
         optimality residual, ``cost`` = final train cost, ``converged``).
     """
-    run_chunk = _get_fista_chunk_runner(num_iters, gtol, tolerance, min_iters, group_size)
+    basis_shape = None if smooth is None else tuple(int(n) for n in smooth['basis_shape'])
+    run_chunk = _get_fista_chunk_runner(num_iters, gtol, tolerance, min_iters, group_size, basis_shape)
     data = dict(x=x, y=jnp.asarray(y, _DTYPE), beta=jnp.asarray(beta, _DTYPE),
                 step_w=jnp.asarray(steps[0], _DTYPE)[:, None], step_b=jnp.asarray(steps[1], _DTYPE),
                 g_scale=jnp.asarray(g_scale, _DTYPE))
+    if smooth is not None:
+        smooth = dict(smooth, basis_shape=basis_shape, gamma=jnp.asarray(smooth['gamma'], _DTYPE),
+                      q_y=jnp.asarray(smooth['q_y'], _DTYPE), q_x=jnp.asarray(smooth['q_x'], _DTYPE))
+        data.update(gamma=smooth['gamma'], q_y=smooth['q_y'], q_x=smooth['q_x'])
     w0, b0 = jnp.asarray(w0, _DTYPE), jnp.asarray(b0, _DTYPE)
     n_resp = data['y'].shape[1]
     s = dict(w=w0, b=b0, zw=w0, zb=b0, t=jnp.ones(n_resp, _DTYPE), n_small=jnp.zeros(n_resp, jnp.int32),
@@ -216,7 +245,8 @@ def fit_fista(x, y, w0, b0, beta, steps, g_scale, group_size, num_iters=5000, gt
         if not bool(jnp.any(s['active'])):
             break
 
-    costs = np.asarray(_costs(dict(stimulus=s['w'], intercept=s['b']), x, data['y'], data['beta'], group_size))
+    costs = np.asarray(_costs(dict(stimulus=s['w'], intercept=s['b']), x, data['y'], data['beta'], group_size,
+                              smooth))
     active, n_iter, n_restart, res = (np.asarray(s[k]) for k in ('active', 'n_iter', 'n_restart', 'res'))
     infos = [dict(n_iter=int(n_iter[r]), n_restart=int(n_restart[r]), res=float(res[r]), cost=float(costs[r]),
                   converged=not bool(active[r])) for r in range(n_resp)]
@@ -224,7 +254,7 @@ def fit_fista(x, y, w0, b0, beta, steps, g_scale, group_size, num_iters=5000, gt
 
 
 def fit_group_lasso_path(x, y, alphas_rel, group_size, eps_mean=1e-3, precondition='jacobi', step_scale=1.,
-                         **kwargs):
+                         smooth_rel=0., basis_shape=None, **kwargs):
     """Group-lasso GLM ``y ~ relu(X w + b)`` for all penalties ``alphas_rel`` (relative to ``beta_max``), fitted from
     large to small penalties.
 
@@ -247,6 +277,12 @@ def fit_group_lasso_path(x, y, alphas_rel, group_size, eps_mean=1e-3, preconditi
         Penalties relative to ``beta_max``.
     group_size : int
         Number of consecutive features per group (``1``: plain lasso).
+    smooth_rel : float
+        Spatial smoothness penalty ``gamma w' Q w`` with ``gamma = smooth_rel * mean feature variance`` (the scale of
+        the ridge penalty in `movie_rf_utils.ridge_path`) and ``Q`` of `movie_rf_utils.spatial_smoothness_matrix`.
+        0: none. ``beta_max`` is computed without it.
+    basis_shape : tuple or None
+        ``(n_bt, n_by, n_bx, n_colors)`` of the features, needed for ``smooth_rel > 0``.
     **kwargs
         Passed to `fit_fista` (``num_iters``, ``gtol``, ``tolerance``, ``min_iters``).
 
@@ -271,13 +307,24 @@ def fit_group_lasso_path(x, y, alphas_rel, group_size, eps_mean=1e-3, preconditi
     y = y.astype(_DTYPE)
 
     step_w, step_b = fista_steps(x, precondition=precondition, step_scale=step_scale)
+    smooth = None
+    if smooth_rel > 0:
+        from djimaging.utils.receptive_fields.movie_rf_utils import second_difference_penalty
+        if basis_shape is None or int(np.prod(basis_shape)) != n_feat:
+            raise ValueError(f'A smoothness penalty needs the basis_shape of the {n_feat} features, got {basis_shape}.')
+        q_y, q_x = second_difference_penalty(int(basis_shape[1])), second_difference_penalty(int(basis_shape[2]))
+        gamma = smooth_rel * float(jnp.mean(jnp.var(x, axis=0)))
+        q_max = np.linalg.eigvalsh(q_y).max(initial=0.) + np.linalg.eigvalsh(q_x).max(initial=0.)
+        step_w = 1. / (1. / step_w + 2. * gamma * q_max)  # curvature bound of the smoothness penalty
+        smooth = dict(gamma=gamma, q_y=q_y, q_x=q_x, basis_shape=basis_shape)
     steps = (np.repeat(step_w.reshape(-1, group_size).min(axis=1), group_size), step_b)  # one step per group
 
     weights, intercepts = np.zeros((n_resp, alphas_rel.size, n_feat), _DTYPE), np.zeros((n_resp, alphas_rel.size))
     infos = [[] for _ in range(n_resp)]
     for a in np.argsort(alphas_rel)[::-1]:  # large penalty first
         t0 = time.time()
-        w, b, info = fit_fista(x, y, w, b, alphas_rel[a] * beta_max, steps, beta_max, group_size, **kwargs)
+        w, b, info = fit_fista(x, y, w, b, alphas_rel[a] * beta_max, steps, beta_max, group_size, smooth=smooth,
+                               **kwargs)
         weights[:, a], intercepts[:, a] = np.asarray(w).T, np.asarray(b, float)
         dt = time.time() - t0
         for r in range(n_resp):

@@ -9,8 +9,10 @@
 # - `MovieRfParams`: per movie stimulus: the method (`ridge`: whitened STA; `group_lasso`: GLM with ReLU output,
 #   green and UV weights of each basis function kept or zeroed together, needs JAX and is much faster on a GPU),
 #   response (`fit_kind`), temporal downsampling of the movie (`stim_downsample`), RF duration, basis size (`df_t`,
-#   `df_s`) and the penalties (`alphas`).
-# - `MovieRf`: the RF of each ROI at the best penalty, the test correlation per penalty and repeat (`test_cc`,
+#   `df_s`), the penalties (`alphas`), an optional spatial smoothness penalty (`smooth_s`, default 0.1 for the group
+#   lasso) and how the penalty is selected (`alpha_selection`: `field` (default), one penalty per recording field, the
+#   best test correlation averaged over its ROIs, which recovers RF shapes better than `roi`, the best per ROI).
+# - `MovieRf`: the RF of each ROI at the selected penalty, the test correlation per penalty and repeat (`test_cc`,
 #   `best_cc`) and the reliability of the responses to the test repeats (`response_reliability`).
 #
 # **Decomposition and fits**

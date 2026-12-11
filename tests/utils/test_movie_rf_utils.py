@@ -207,3 +207,127 @@ def test_ridge_cache_reuses_decomposition():
     train[50] = False  # Other training frames: new decomposition
     mru.fit_movie_rfs(feats, responses, train, [np.arange(50)], 'ridge', [0.1, 1.], cache=cache)
     assert len(cache) == 1 and next(iter(cache.values())) is not decomposition
+
+
+def test_spatial_smoothness_matrix_zero_for_planes_positive_for_bumps():
+    basis_shape = (2, 5, 6, 2)
+    q = mru.spatial_smoothness_matrix(basis_shape)
+    n = int(np.prod(basis_shape))
+    assert q.shape == (n, n)
+    np.testing.assert_allclose((q - q.T).toarray(), 0.)
+    yy, xx = np.meshgrid(np.arange(5), np.arange(6), indexing='ij')
+    plane = np.broadcast_to((1. + 0.5 * yy - 2. * xx)[None, :, :, None], basis_shape).ravel()
+    np.testing.assert_allclose(plane @ (q @ plane), 0., atol=1e-9)
+    bump = np.zeros(basis_shape)
+    bump[0, 2, 3, 1] = 1.
+    # One interior weight: second differences 1, -2, 1 along y and along x, 6 each
+    np.testing.assert_allclose(bump.ravel() @ (q @ bump.ravel()), 12.)
+    # Fewer than 3 basis functions along an axis: no penalty along it
+    assert mru.spatial_smoothness_matrix((1, 2, 2, 1)).nnz == 0
+
+
+def test_ridge_path_with_smoothness_matches_direct_solution():
+    rng = np.random.default_rng(7)
+    basis_shape = (1, 3, 4, 1)
+    x = rng.normal(size=(300, 12)) @ rng.normal(size=(12, 12))
+    y = rng.normal(size=(300, 2))
+    weights, intercepts = mru.ridge_path(x, y, [0.1, 1.], smooth_rel=2., basis_shape=basis_shape)
+    xc, yc = x - x.mean(axis=0), y - y.mean(axis=0)
+    cov = xc.T @ xc / 300
+    lam_scale = np.trace(cov) / 12
+    q = mru.spatial_smoothness_matrix(basis_shape).toarray()
+    w = np.linalg.solve(cov + lam_scale * (1. * np.eye(12) + 2. * q), xc.T @ yc / 300)
+    np.testing.assert_allclose(weights[:, 1].T, w, rtol=1e-8, atol=1e-10)
+    with pytest.raises(ValueError, match='basis_shape'):
+        mru.ridge_path(x, y, [1.], smooth_rel=1.)
+
+
+def test_smoothness_makes_ridge_strfs_smoother():
+    rng = np.random.default_rng(8)
+    feats, responses, strfs, bases = _simulate(rng, noise=1.)
+    train, tests = _blocks(feats.shape[0])
+    basis_shape = (bases[0].shape[1], bases[1].shape[1], bases[2].shape[1], 2)
+    q = mru.spatial_smoothness_matrix(basis_shape)
+    rough = []
+    for smooth_rel in (0., 1.):
+        res = mru.fit_movie_rfs(feats, responses, train, tests, 'ridge', [0.01], smooth_rel=smooth_rel,
+                                basis_shape=basis_shape)
+        w = res['weights'][:, 0]
+        rough.append(np.einsum('ij,ij->i', w, (q @ w.T).T) / np.sum(w ** 2, axis=1))
+    assert np.all(rough[1] < 0.5 * rough[0])
+
+
+def test_fit_movie_rfs_field_selection_uses_one_penalty():
+    rng = np.random.default_rng(9)
+    feats, responses, strfs, bases = _simulate(rng, noise=1.)
+    train, tests = _blocks(feats.shape[0])
+    alphas = np.logspace(-3, 2, 6)
+    res_roi = mru.fit_movie_rfs(feats, responses, train, tests, 'ridge', alphas)
+    res = mru.fit_movie_rfs(feats, responses, train, tests, 'ridge', alphas, alpha_selection='field')
+    cc_mean = np.nanmean(res['test_cc'], axis=2)
+    assert np.all(res['best_idx'] == np.argmax(cc_mean.mean(axis=0)))
+    np.testing.assert_array_equal(res_roi['best_idx'], np.argmax(cc_mean, axis=1))
+    np.testing.assert_allclose(res['weights'], res_roi['weights'])  # selection only
+    with pytest.raises(ValueError, match='alpha_selection'):
+        mru.fit_movie_rfs(feats, responses, train, tests, 'ridge', alphas, alpha_selection='best')
+
+
+def test_fit_movie_rfs_field_selection_falls_back_for_invalid_responses():
+    rng = np.random.default_rng(10)
+    feats = rng.normal(size=(400, 4))
+    responses = np.stack([feats @ [1., 0., 0., 0.], feats @ [0., 1., 0., 0.], np.ones(400)], axis=1)
+    responses[:, :2] += 0.1 * rng.normal(size=(400, 2))
+    train = np.ones(400, bool)
+    train[:100] = False
+    res = mru.fit_movie_rfs(feats, responses, train, [np.arange(50), np.arange(50, 100)], 'ridge', [0.1, 1.],
+                            alpha_selection='field')
+    assert res['best_idx'][0] == res['best_idx'][1] >= 0
+    assert res['best_idx'][2] == -1  # constant response: no valid test cc
+
+
+def test_ridge_cache_depends_on_smoothness():
+    rng = np.random.default_rng(11)
+    feats = rng.normal(size=(300, 8)).astype(np.float32)
+    responses = rng.normal(size=(300, 1))
+    train = np.ones(300, dtype=bool)
+    train[:50] = False
+    cache = {}
+    kw = dict(basis_shape=(1, 2, 4, 1))
+    res0 = mru.fit_movie_rfs(feats, responses, train, [np.arange(50)], 'ridge', [0.1], cache=cache, **kw)
+    res1 = mru.fit_movie_rfs(feats, responses, train, [np.arange(50)], 'ridge', [0.1], cache=cache, smooth_rel=1.,
+                             **kw)
+    assert len(cache) == 1 and next(iter(cache))[1] == 1.
+    assert not np.allclose(res0['weights'], res1['weights'])
+
+
+@pytest.mark.skipif(not HAS_JAX, reason='needs jax')
+def test_group_lasso_smoothness_operator_matches_matrix():
+    from djimaging.utils.receptive_fields import group_lasso_glm as glm
+    basis_shape = (3, 4, 5, 2)
+    rng = np.random.default_rng(12)
+    w = rng.normal(size=(int(np.prod(basis_shape)), 3)).astype(np.float32)
+    q = mru.spatial_smoothness_matrix(basis_shape)
+    qw = glm._apply_smoothness(w, mru.second_difference_penalty(4).astype(np.float32),
+                               mru.second_difference_penalty(5).astype(np.float32), basis_shape)
+    np.testing.assert_allclose(np.asarray(qw), q @ w, rtol=1e-4, atol=1e-4)
+
+
+@pytest.mark.skipif(not HAS_JAX, reason='needs jax')
+def test_group_lasso_with_smoothness_converges_to_smoother_strfs():
+    rng = np.random.default_rng(13)
+    feats, responses, strfs, bases = _simulate(rng, n_frames=2000, noise=1.)
+    train, tests = _blocks(feats.shape[0])
+    basis_shape = (bases[0].shape[1], bases[1].shape[1], bases[2].shape[1], 2)
+    q = mru.spatial_smoothness_matrix(basis_shape)
+    rough = []
+    for smooth_rel in (0., 1.):
+        res = mru.fit_movie_rfs(feats, responses, train, tests, 'group_lasso', [0.01], group_size=2,
+                                solver_kw=dict(num_iters=3000), smooth_rel=smooth_rel, basis_shape=basis_shape)
+        assert all(d['converged'] for inf in res['infos'] for d in inf)
+        w = res['weights'][:, 0]
+        rough.append(np.einsum('ij,ij->i', w, (q @ w.T).T) / np.sum(w ** 2, axis=1))
+        groups = w.reshape(2, -1, 2)  # groups are still zero together
+        assert np.all((groups[..., 0] == 0) == (groups[..., 1] == 0))
+    assert np.all(rough[1] < 0.5 * rough[0])
+    with pytest.raises(ValueError, match='basis_shape'):
+        mru.fit_movie_rfs(feats, responses, train, tests, 'group_lasso', [0.01], group_size=2, smooth_rel=1.)

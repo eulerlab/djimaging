@@ -1,6 +1,7 @@
 """Receptive fields (RFs) from movies, e.g. natural movies: stimulus preprocessing, a separable B-spline STRF basis, and
 regularized linear (ridge, i.e. whitened STA) or GLM (group lasso, see `group_lasso_glm`) fits with the penalty
-selected on held-out repeats of a test sequence.
+selected on held-out repeats of a test sequence, per ROI or per field. Optionally with a spatial smoothness penalty
+(`spatial_smoothness_matrix`).
 
 Conventions as in the other RF tables: the RF time axis ``rf_time`` is relative to the response, negative values are
 stimulus frames before the response. Movies have shape ``(n_frames, ny, nx[, n_colors])``, STRFs
@@ -16,6 +17,7 @@ import numpy as np
 from scipy.interpolate import BSpline
 
 METHODS = ('ridge', 'group_lasso')
+ALPHA_SELECTIONS = ('roi', 'field')
 
 
 def bspline_basis(n: int, df: int, degree: int = 3) -> np.ndarray:
@@ -157,23 +159,64 @@ def basis_to_strf(w: np.ndarray, basis_t: np.ndarray, basis_y: np.ndarray, basis
     return np.einsum('jk,yi,xl,nkilc->njyxc', basis_t, basis_y, basis_x, w, optimize=True)
 
 
-def ridge_decomposition(x: np.ndarray) -> dict:
-    """Mean and eigendecomposition of the feature covariance of a design matrix ``(n_samples, n_features)``, see
-    `ridge_path`. Can be reused for all responses fitted on the same samples."""
+def second_difference_penalty(n: int) -> np.ndarray:
+    """``D' D`` for the second-difference matrix ``D`` ``((n - 2) x n)``: ``w' D' D w`` is the sum of squared second
+    differences of ``w`` (zero for constant and linear ``w``). All zeros for ``n < 3``."""
+    if n < 3:
+        return np.zeros((n, n))
+    d = np.diff(np.eye(n), 2, axis=0)
+    return d.T @ d
+
+
+def spatial_smoothness_matrix(basis_shape: tuple):
+    """Sparse ``Q`` of the spatial smoothness penalty ``w' Q w``: the squared second differences of the basis weights
+    along y and along x (P-splines, Eilers & Marx 1996), for each time basis function and color.
+
+    Parameters
+    ----------
+    basis_shape : tuple
+        ``(n_bt, n_by, n_bx, n_colors)``, the feature order of `compute_basis_features`.
+
+    Returns
+    -------
+    scipy.sparse.csr_matrix
+        ``(n_features, n_features)``.
+    """
+    from scipy import sparse
+    n_t, n_y, n_x, n_c = (int(n) for n in basis_shape)
+    q_yx = (sparse.kron(second_difference_penalty(n_y), sparse.identity(n_x))
+            + sparse.kron(sparse.identity(n_y), second_difference_penalty(n_x)))
+    return sparse.kron(sparse.identity(n_t), sparse.kron(q_yx, sparse.identity(n_c))).tocsr()
+
+
+def ridge_decomposition(x: np.ndarray, smooth_rel: float = 0., basis_shape: tuple | None = None) -> dict:
+    """Mean and eigendecomposition of the feature covariance ``C`` of a design matrix ``(n_samples, n_features)``
+    (plus ``smooth_rel * lam_scale * Q``, see `ridge_path`). Can be reused for all responses fitted on the same
+    samples."""
     x = np.asarray(x, dtype=np.float64)
     x_mean = x.mean(axis=0)
     cov = x.T @ x / x.shape[0] - np.outer(x_mean, x_mean)
+    lam_scale = max(np.trace(cov) / cov.shape[0], np.finfo(float).tiny)
+    if smooth_rel > 0:
+        if basis_shape is None:
+            raise ValueError('A smoothness penalty needs the basis_shape.')
+        q = spatial_smoothness_matrix(basis_shape).tocoo()
+        if q.shape[0] != cov.shape[0]:
+            raise ValueError(f'basis_shape {basis_shape} does not match {cov.shape[0]} features.')
+        np.add.at(cov, (q.row, q.col), smooth_rel * lam_scale * q.data)
     evals, evecs = np.linalg.eigh(cov)
-    return dict(x_mean=x_mean, evals=np.clip(evals, 0., None), evecs=evecs)
+    return dict(x_mean=x_mean, evals=np.clip(evals, 0., None), evecs=evecs, lam_scale=lam_scale)
 
 
-def ridge_path(x: np.ndarray, y: np.ndarray, alphas_rel, decomposition: dict | None = None) \
-        -> tuple[np.ndarray, np.ndarray]:
+def ridge_path(x: np.ndarray, y: np.ndarray, alphas_rel, decomposition: dict | None = None, smooth_rel: float = 0.,
+               basis_shape: tuple | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Ridge regression ``y ~ X w + b`` of several responses for several penalties, from one eigendecomposition.
 
-    ``w = (C + lambda I)^-1 X_c' y_c / n`` with the feature covariance ``C``, i.e. the STA whitened with the
+    ``w = (C + lambda I + gamma Q)^-1 X_c' y_c / n`` with the feature covariance ``C``, i.e. the STA whitened with the
     regularized inverse stimulus covariance (as ``whiten`` of `FastStaParamsTemplate`). ``lambda = alpha_rel *
-    trace(C) / n_features`` (relative to the mean eigenvalue, invariant to the stimulus scale).
+    trace(C) / n_features`` (relative to the mean eigenvalue, invariant to the stimulus scale). Optional spatial
+    smoothness penalty ``gamma w' Q w`` with ``Q`` from `spatial_smoothness_matrix` and ``gamma = smooth_rel *
+    trace(C) / n_features``.
 
     Parameters
     ----------
@@ -184,7 +227,9 @@ def ridge_path(x: np.ndarray, y: np.ndarray, alphas_rel, decomposition: dict | N
     alphas_rel : array-like
         Penalties relative to the mean eigenvalue of ``C``.
     decomposition : dict or None
-        `ridge_decomposition` of ``x``, to reuse it. Computed if None.
+        `ridge_decomposition` of ``x`` (with the same smoothness penalty), to reuse it. Computed if None.
+    smooth_rel, basis_shape
+        Smoothness penalty, only used if ``decomposition`` is None, see `ridge_decomposition`.
 
     Returns
     -------
@@ -194,11 +239,11 @@ def ridge_path(x: np.ndarray, y: np.ndarray, alphas_rel, decomposition: dict | N
     x = np.asarray(x, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64).reshape(x.shape[0], -1)
     if decomposition is None:
-        decomposition = ridge_decomposition(x)
+        decomposition = ridge_decomposition(x, smooth_rel=smooth_rel, basis_shape=basis_shape)
     x_mean, evals, evecs = decomposition['x_mean'], decomposition['evals'], decomposition['evecs']
     y_mean = y.mean(axis=0)
     xty = x.T @ y / x.shape[0] - np.outer(x_mean, y_mean)
-    lam_scale = max(evals.mean(), np.finfo(float).tiny)
+    lam_scale = decomposition.get('lam_scale', max(evals.mean(), np.finfo(float).tiny))
     proj = evecs.T @ xty  # (n_features, n_responses)
 
     alphas_rel = np.atleast_1d(np.asarray(alphas_rel, dtype=float))
@@ -237,7 +282,8 @@ def response_reliability(repeats: np.ndarray) -> np.ndarray:
 
 def fit_movie_rfs(features: np.ndarray, responses: np.ndarray, train_mask: np.ndarray, test_frames: list,
                   method: str, alphas_rel, n_eval_skip: int = 0, group_size: int = 1,
-                  solver_kw: dict | None = None, cache: dict | None = None) -> dict:
+                  solver_kw: dict | None = None, cache: dict | None = None, smooth_rel: float = 0.,
+                  basis_shape: tuple | None = None, alpha_selection: str = 'roi') -> dict:
     """Fit the RFs of several responses for all penalties and score them on the test repeats.
 
     Parameters
@@ -265,20 +311,34 @@ def fit_movie_rfs(features: np.ndarray, responses: np.ndarray, train_mask: np.nd
         Passed to `group_lasso_glm.fit_group_lasso_path`.
     cache : dict or None
         Ridge: the eigendecomposition of the training features is stored in and reused from this dict, keyed by the
-        training frames, e.g. for all presentations of a movie.
+        training frames and the smoothness penalty, e.g. for all presentations of a movie.
+    smooth_rel : float
+        Spatial smoothness penalty ``gamma w' Q w`` (`spatial_smoothness_matrix`), ``gamma`` relative to the mean
+        feature variance (the scale of the ridge penalty). 0: none.
+    basis_shape : tuple or None
+        ``(n_bt, n_by, n_bx, n_colors)`` of the features, needed for ``smooth_rel > 0``.
+    alpha_selection : str
+        ``'roi'``: the penalty with the best mean test correlation of each response. ``'field'``: one penalty for all
+        responses, the best mean test correlation averaged over the responses (much less noisy than the test
+        correlation of one response, whose maximum over the penalties is a poor guide for the RF shape). An undefined
+        test correlation (constant prediction, e.g. all weights zero) counts as 0 in the average; responses without
+        a valid test correlation at the selected penalty fall back to their own best.
 
     Returns
     -------
     dict
         ``weights`` ``(n_responses, n_alphas, n_features)``, ``intercepts`` ``(n_responses, n_alphas)``, ``y_std``
         ``(n_responses,)``, ``test_cc`` and ``test_mse`` ``(n_responses, n_alphas, n_repeats)``, ``frac_nonzero``
-        ``(n_responses, n_alphas)``, ``best_idx`` ``(n_responses,)`` (-1 if no penalty has a finite test cc),
+        ``(n_responses, n_alphas)``, ``best_idx`` ``(n_responses,)`` (selected penalty, see ``alpha_selection``; -1
+        if no penalty has a finite test cc),
         ``reliability`` ``(n_responses,)`` and ``infos`` (list per response of per-penalty solver infos, empty for
         ridge). The model is fitted to the responses divided by their standard deviation on the training frames
         (``y_std``), weights and intercepts are in these units.
     """
     if method not in METHODS:
         raise ValueError(f'Unknown method {method!r}, use one of {METHODS}.')
+    if alpha_selection not in ALPHA_SELECTIONS:
+        raise ValueError(f'Unknown alpha_selection {alpha_selection!r}, use one of {ALPHA_SELECTIONS}.')
     alphas_rel = np.atleast_1d(np.asarray(alphas_rel, dtype=float))
     responses = np.asarray(responses, dtype=np.float64).reshape(features.shape[0], -1)
     n_resp = responses.shape[1]
@@ -296,17 +356,19 @@ def fit_movie_rfs(features: np.ndarray, responses: np.ndarray, train_mask: np.nd
     if method == 'ridge':
         decomposition = None
         if cache is not None:
-            cache_key = hashlib.sha1(train_idxs.astype(np.int64).tobytes()).hexdigest()
+            cache_key = (hashlib.sha1(train_idxs.astype(np.int64).tobytes()).hexdigest(), float(smooth_rel))
             if cache_key not in cache:
                 cache.clear()  # Keep one decomposition
-                cache[cache_key] = ridge_decomposition(features[train_idxs])
+                cache[cache_key] = ridge_decomposition(features[train_idxs], smooth_rel, basis_shape)
             decomposition = cache[cache_key]
-        weights, intercepts = ridge_path(features[train_idxs], y_train, alphas_rel, decomposition=decomposition)
+        weights, intercepts = ridge_path(features[train_idxs], y_train, alphas_rel, decomposition=decomposition,
+                                         smooth_rel=smooth_rel, basis_shape=basis_shape)
     else:
         from djimaging.utils.receptive_fields import group_lasso_glm as glm
         x_train = glm.to_device(features[train_idxs])
         weights, intercepts, infos = glm.fit_group_lasso_path(
-            x_train, y_train, alphas_rel, group_size=group_size, **(solver_kw or {}))
+            x_train, y_train, alphas_rel, group_size=group_size, smooth_rel=smooth_rel, basis_shape=basis_shape,
+            **(solver_kw or {}))
         del x_train
     relu = method == 'group_lasso'
 
@@ -332,6 +394,12 @@ def fit_movie_rfs(features: np.ndarray, responses: np.ndarray, train_mask: np.nd
     finite = np.any(np.isfinite(test_cc), axis=2)
     cc_mean[finite] = np.nanmean(test_cc[finite], axis=1)
     best_idx = np.array([int(np.nanargmax(c)) if np.any(np.isfinite(c)) else -1 for c in cc_mean])
+    if alpha_selection == 'field' and np.any(np.isfinite(cc_mean)):
+        # Mean over the responses with a valid test cc at some penalty; where the prediction is constant (e.g. all
+        # weights zero at a large group-lasso penalty) the test cc is undefined and counts as 0, it predicts nothing.
+        scored = np.any(np.isfinite(cc_mean), axis=1)
+        field_idx = int(np.argmax(np.nan_to_num(cc_mean[scored], nan=0.).mean(axis=0)))
+        best_idx = np.where(np.isfinite(cc_mean[:, field_idx]), field_idx, best_idx)
 
     reliability = response_reliability(np.stack(resp_repeats)) if len(resp_repeats) >= 2 \
         else np.full(n_resp, np.nan)

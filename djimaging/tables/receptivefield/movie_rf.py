@@ -19,6 +19,15 @@ names starting with ``test`` are repeats of the test sequence, all others are tr
 The penalty is selected on the test data, so the test correlation of the selected penalty (``best_cc``) is slightly
 optimistic. ``response_reliability`` (correlation between the response repeats) is an independent quality measure.
 
+Penalty selection (``alpha_selection``): ``'roi'`` takes the best penalty of each ROI; ``'field'`` one penalty per
+presentation, the best test correlation averaged over its ROIs. On a natural movie, the test correlation of one ROI
+hardly changes with the penalty, so its maximum is a poor guide for the RF shape; the field average is much less
+noisy. Optional spatial smoothness penalty (``smooth_s``): squared second differences of the basis weights in y and
+x, relative to the mean feature variance. In simulations on the mouse cam movie (RF centers sized like EM RGC
+dendritic fields), the spatial RFs were recovered best by the group lasso with ``smooth_s=0.1`` and
+``alpha_selection='field'`` (sRF correlation with the truth 0.79, ridge 0.70; per-ROI selection 0.53 and 0.67); the
+defaults of `MovieRfParamsTemplate.add_default` follow this.
+
 Example usage:
 @schema
 class MovieRfParams(receptivefield.MovieRfParamsTemplate):
@@ -60,7 +69,8 @@ from djimaging.utils.trace_utils import align_trace_to_stim
 # Ridge needs the eigendecomposition of the n_features x n_features covariance: refuse more features (use a basis).
 MAX_FEATURES_RIDGE = 20_000
 
-DEFAULT_ALPHAS = dict(ridge=np.logspace(-3, 2, 11), group_lasso=np.logspace(-3, 0, 7))
+DEFAULT_ALPHAS = dict(ridge=np.logspace(-3, 2, 11), group_lasso=np.logspace(-4, 0, 9))
+DEFAULT_SMOOTH_S = dict(ridge=0., group_lasso=0.1)
 DEFAULT_SOLVER_KW = dict(group_lasso=dict(num_iters=5000, gtol=1e-3, tolerance=3, precondition='jacobi',
                                           eps_mean=1e-3))
 
@@ -133,6 +143,8 @@ class MovieRfParamsTemplate(dj.Lookup):
         df_s: int32  # B-spline basis functions in x and in y, 0: one weight per pixel
         alphas: <blob>  # Penalties: ridge relative to the mean eigenvalue of the feature covariance, group lasso relative to the smallest penalty with all-zero weights
         solver_kw: <blob>  # Settings of the group-lasso solver (FISTA), see group_lasso_glm.fit_group_lasso_path
+        smooth_s = 0: float32  # Spatial smoothness penalty (2nd differences in y, x) per mean feature variance
+        alpha_selection = "roi": varchar(15)  # 'roi': best penalty per ROI, 'field': best mean over the ROIs
         """
         return definition
 
@@ -145,7 +157,8 @@ class MovieRfParamsTemplate(dj.Lookup):
             self, stim_names: list | None = None, stim_family: str = 'mouse_cam', movie_rf_params_id: int = 1,
             method: str = 'ridge', fit_kind: str = 'gradient', fupsample_trace: int = 4, stim_downsample: int = 2,
             filter_dur_s_past: float = 1.2, filter_dur_s_future: float = 0.3, df_t: int = 10, df_s: int = 14,
-            alphas=None, solver_kw: dict | None = None, skip_duplicates: bool = False) -> None:
+            alphas=None, solver_kw: dict | None = None, smooth_s: float | None = None, alpha_selection: str = 'field',
+            skip_duplicates: bool = False) -> None:
         """Add a parameter set for the movie stimuli.
 
         Parameters
@@ -175,11 +188,21 @@ class MovieRfParamsTemplate(dj.Lookup):
             Penalties. Default: `DEFAULT_ALPHAS` of the method.
         solver_kw : dict or None
             Settings of the group-lasso solver. Default: `DEFAULT_SOLVER_KW`.
+        smooth_s : float or None
+            Spatial smoothness penalty relative to the mean feature variance. Default: `DEFAULT_SMOOTH_S` of the
+            method (group lasso 0.1, ridge 0).
+        alpha_selection : str
+            'field' (default): one penalty per presentation; 'roi': the best penalty per ROI. See the module docstring.
         skip_duplicates : bool
             Skip existing entries.
         """
         if method not in mru.METHODS:
             raise ValueError(f'Unknown method {method!r}, use one of {mru.METHODS}.')
+        if alpha_selection not in mru.ALPHA_SELECTIONS:
+            raise ValueError(f'Unknown alpha_selection {alpha_selection!r}, use one of {mru.ALPHA_SELECTIONS}.')
+        smooth_s = float(DEFAULT_SMOOTH_S[method] if smooth_s is None else smooth_s)
+        if smooth_s < 0:
+            raise ValueError(f'smooth_s must be >= 0, got {smooth_s}.')
         if stim_names is None:
             stim_names = (self.stimulus_table() & dict(stim_family=stim_family)).to_arrays('stim_name')
         alphas = np.asarray(DEFAULT_ALPHAS[method] if alphas is None else alphas, dtype=float)
@@ -193,7 +216,8 @@ class MovieRfParamsTemplate(dj.Lookup):
             self.insert1(dict(
                 key, method=method, fit_kind=fit_kind, fupsample_trace=fupsample_trace,
                 stim_downsample=stim_downsample, filter_dur_s_past=filter_dur_s_past,
-                filter_dur_s_future=filter_dur_s_future, df_t=df_t, df_s=df_s, alphas=alphas, solver_kw=solver_kw),
+                filter_dur_s_future=filter_dur_s_future, df_t=df_t, df_s=df_s, alphas=alphas, solver_kw=solver_kw,
+                smooth_s=smooth_s, alpha_selection=alpha_selection),
                 skip_duplicates=skip_duplicates)
 
 
@@ -204,16 +228,16 @@ class MovieRfTemplate(dj.Computed):
     @property
     def definition(self):
         definition = """
-        # Spatio-temporal RF from a movie, at the penalty with the best prediction of the test repeats
+        # Spatio-temporal RF from a movie, at the penalty selected by the prediction of the test repeats
         -> self.params_table
         -> self.traces_table
         ---
         rf: <npy@processed>  # STRF (n_t, ny, nx[, n_colors]), response in units of its std per stimulus std
         rf_time: <blob>  # Time of the RF frames relative to the response in seconds
         intercept = NULL: float32  # Intercept of the model at the best penalty
-        best_alpha_idx: int32  # Index of the best penalty in `alphas` of the params
-        best_alpha = NULL: float32  # Best penalty
-        best_cc = NULL: float32  # Mean test correlation of prediction and response at the best penalty
+        best_alpha_idx: int32  # Index of the selected penalty in `alphas` of the params (see alpha_selection)
+        best_alpha = NULL: float32  # Selected penalty
+        best_cc = NULL: float32  # Mean test correlation of prediction and response at the selected penalty
         test_cc: <blob>  # Test correlation per penalty and test repeat (n_alphas, n_repeats)
         test_mse: <blob>  # Test MSE per penalty and test repeat (n_alphas, n_repeats), response in units of its std
         frac_nonzero: <blob>  # Fraction of non-zero weights per penalty
@@ -288,7 +312,9 @@ class MovieRfTemplate(dj.Computed):
             movie['features'][:frame_times.size], responses, train_mask, test_frames, method=params['method'],
             alphas_rel=params['alphas'], n_eval_skip=movie['n_eval_skip'], group_size=movie['n_colors'],
             solver_kw=params['solver_kw'] if params['method'] == 'group_lasso' else None,
-            cache=movie['ridge_cache'])
+            cache=movie['ridge_cache'], smooth_rel=float(params.get('smooth_s') or 0.),
+            basis_shape=tuple(b.shape[1] for b in movie['bases']) + (movie['n_colors'],),
+            alpha_selection=params.get('alpha_selection') or 'roi')
         fit_time_s = time.time() - t_start
 
         alphas = np.asarray(params['alphas'], dtype=float)
