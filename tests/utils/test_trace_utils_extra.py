@@ -88,3 +88,27 @@ def test_align_trace_to_stim_bin_means():
     np.testing.assert_allclose(aligned_trace, [1.5, 5.5, 9.5])
     assert dt == pytest.approx(1.)
     assert t0 == 0.
+
+
+def _align_reference(stimtime, trace, tracetime):
+    """The loop implementation of align_trace_to_stim (without the error for empty bins)."""
+    dt = np.mean(np.diff(stimtime))
+    t_ends = np.append(stimtime[1:], stimtime[-1] + dt)
+    out = np.full(stimtime.size, np.nan)
+    for i, (t_a, t_b) in enumerate(zip(stimtime, t_ends)):
+        in_bin = (tracetime >= t_a) & (tracetime < t_b)
+        if np.any(in_bin):
+            out[i] = np.mean(trace[in_bin])
+    return out
+
+
+@pytest.mark.parametrize('seed', range(5))
+def test_align_trace_to_stim_matches_loop(seed):
+    from djimaging.utils.trace_utils import align_trace_to_stim
+    rng = np.random.default_rng(seed)
+    stimtime = 1. + np.cumsum(rng.uniform(0.06, 0.07, size=200))  # Not uniform
+    tracetime = np.arange(0., 20., 0.016) + rng.uniform(0, 0.016)  # Starts before, ends after or within the stimulus
+    tracetime[5] = stimtime[3]  # A sample exactly on a frame start belongs to that frame
+    trace = rng.normal(size=tracetime.size)
+    aligned, _, _, _ = align_trace_to_stim(stimtime=stimtime, trace=trace, tracetime=tracetime)
+    np.testing.assert_allclose(aligned, _align_reference(stimtime, trace, tracetime), rtol=1e-12, equal_nan=True)

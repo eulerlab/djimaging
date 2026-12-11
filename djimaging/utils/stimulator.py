@@ -564,6 +564,43 @@ def map_pref_dir(pref_dir_rad: float, script_to_retina: np.ndarray | None) -> tu
 # ----------------------------------------------------------------------------------------------------------------------
 # Mouse cam
 # ----------------------------------------------------------------------------------------------------------------------
+# Mouse cam movies MC<n>.npy (e.g. the 20 MouseCam v2 sequences): 123 five-second clips of 150 frames (30 Hz), one
+# trigger per clip, 56 x 56 pixels of 12.5 um, channels (unused, green, UV). All sequences share the test clips, shown
+# three times (blocks test1-3), and differ in the order of the training clips.
+MOUSE_CAM_N_CLIPS = 123
+MOUSE_CAM_FRAMES_PER_CLIP = 150
+MOUSE_CAM_PIXEL_SIZE_UM = 12.5
+MOUSE_CAM_CHANNEL_IDXS = (1, 2)  # Channels of the movie arrays that drove the LEDs
+MOUSE_CAM_COLORS = ('green', 'uv')
+# Clip (= trigger) blocks, end exclusive. Names starting with 'test' are repeats of the test sequence.
+MOUSE_CAM_TRIGGER_BLOCKS = {'test1': (0, 5), 'train1': (5, 59), 'test2': (59, 64), 'train2': (64, 118),
+                            'test3': (118, 123)}
+
+
+def load_mouse_cam_movie(file, bin_xy: int = 1) -> np.ndarray:
+    """Mouse cam movie as float32 ``(n_frames, ny, nx, 2)`` with the colors (green, UV) scaled to [0, 1], binned by
+    ``bin_xy`` pixels in x and y. Frames keep the orientation of the QDSpy export (`QDSPY_EXPORT_ARRAY_TO_SCREEN`)."""
+    movie = np.load(file)
+    if movie.shape[0] != MOUSE_CAM_N_CLIPS * MOUSE_CAM_FRAMES_PER_CLIP:
+        raise ValueError(f'Unexpected mouse cam movie shape {movie.shape} of {file}.')
+    movie = movie[..., list(MOUSE_CAM_CHANNEL_IDXS)].astype(np.float32) / 255.
+    if bin_xy > 1:
+        n_t, n_y, n_x, n_c = movie.shape
+        if n_y % bin_xy or n_x % bin_xy:
+            raise ValueError(f'bin_xy={bin_xy} does not divide the movie size {n_y} x {n_x}.')
+        movie = movie.reshape(n_t, n_y // bin_xy, bin_xy, n_x // bin_xy, bin_xy, n_c).mean(axis=(2, 4))
+    return movie
+
+
+def mouse_cam_stim_dict(bin_xy: int = 1) -> dict:
+    """Entries of `stim_dict` that describe a mouse cam movie loaded with `load_mouse_cam_movie`, as needed by the
+    movie RF tables (`MovieRfTemplate`) and the sRF fits."""
+    return dict(nframes_per_trigger=MOUSE_CAM_FRAMES_PER_CLIP, ntrigger_tot=MOUSE_CAM_N_CLIPS,
+                pix_scale_x_um=MOUSE_CAM_PIXEL_SIZE_UM * bin_xy, pix_scale_y_um=MOUSE_CAM_PIXEL_SIZE_UM * bin_xy,
+                channels=list(MOUSE_CAM_COLORS), trigger_blocks=dict(MOUSE_CAM_TRIGGER_BLOCKS),
+                array_to_screen=dict(QDSPY_EXPORT_ARRAY_TO_SCREEN))
+
+
 def mc_version_from_params(params: Mapping | None) -> str | None:
     """MouseCam version from the logged movie names (QDSpy-stimuli-Documentation/stimuli/MouseCam).
 

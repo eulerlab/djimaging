@@ -8,3 +8,4 @@ from .srf_contour import RfContoursParamsTemplate, RfContoursTemplate, RfContour
 from .fast_sta import FastStaParamsTemplate, FastStaTemplate, FastStaQualityTemplate
 from .temporal_rf import TempRFPropertiesTemplate
 from .rf_offset import RfOffsetTemplate, RfRoiOffsetTemplate
+from .movie_rf import MovieRfParamsTemplate, MovieRfTemplate, attach_movie

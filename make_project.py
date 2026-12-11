@@ -66,6 +66,11 @@ BLOCKS = {
         description='Receptive fields from GLM: RfGlm, SplitRfGlm, FitGauss2DRfGlm, FitDoG2DRfGlm',
         requires=['core'],
         extras=['rf']),
+    'rf_movie': dict(
+        description='Receptive fields from movies (e.g. mouse cam), penalty selected on held-out test repeats: '
+                    'MovieRf (ridge or group lasso on a B-spline basis), SplitMovieRf, FitSRFJointMovieRf',
+        requires=['core'],
+        extras=['rf']),  # JAX for the group lasso
     'stimulator': dict(
         description='Setup tables: Stimulator (geometry, delay), ImagingSetup (scan width, light artifact), '
                     'ExperimentStimulator, ExperimentImagingSetup. Inserted before Field, which uses them',

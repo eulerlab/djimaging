@@ -176,6 +176,7 @@ Instead of copying a fixed schema, <code>make_project.py</code> assembles the sc
 | `classifier` | Baden16TracesV3, ClassifierV2, CelltypeAssignmentV2                                     | `basic`  |
 | `rf_sta`     | FastSta, SplitRF, FitGauss2DRF, FitDoG2DRF                                              | `core`   |
 | `rf_glm`     | RfGlm, SplitRfGlm, FitGauss2DRfGlm, FitDoG2DRfGlm                                       | `core`   |
+| `rf_movie`   | MovieRf (RFs from movies, e.g. mouse cam: ridge or group lasso on a B-spline basis, penalty selected on held-out test repeats), SplitMovieRf, FitSRFJointMovieRf | `core` |
 | `stimulator` | Stimulator, ExperimentStimulator, ImagingSetup, ExperimentImagingSetup (before Field)  | `core`   |
 | `mouse_cam`  | MouseCamGeometry                                                                        | `stimulator` |
 | `mb_direction` | MovingBarVersion, MbDirectionMap, MbRetinalPrefDir                                   | `basic`, `stimulator` |

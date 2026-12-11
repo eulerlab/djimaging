@@ -184,14 +184,24 @@ def align_trace_to_stim(stimtime, trace, tracetime):
     t_ends = np.append(stimtime[1:], stimtime[-1] + dt)
 
     aligned_trace = np.full(stimtime.size, np.nan)
-    empty_inside = []
-    for i, (t_a, t_b) in enumerate(zip(t_starts, t_ends)):
-        in_bin = (tracetime >= t_a) & (tracetime < t_b)
-        if np.any(in_bin):
-            # Take mean to not put more weight on lagged frames
-            aligned_trace[i] = np.mean(trace[in_bin])
-        elif t_a >= tracetime[0] and t_b <= tracetime[-1]:
-            empty_inside.append(i)
+    if np.all(t_ends > t_starts):
+        # Increasing stimulus times: bin all samples at once. Sample i is in the bin [t_a, t_b) with t_a <= t_i < t_b.
+        bin_idxs = np.searchsorted(np.append(t_starts, t_ends[-1]), tracetime, side='right') - 1
+        in_range = (bin_idxs >= 0) & (bin_idxs < stimtime.size)
+        counts = np.bincount(bin_idxs[in_range], minlength=stimtime.size)
+        sums = np.bincount(bin_idxs[in_range], weights=np.asarray(trace)[in_range], minlength=stimtime.size)
+        has_samples = counts > 0
+        # Take mean to not put more weight on lagged frames
+        aligned_trace[has_samples] = sums[has_samples] / counts[has_samples]
+        empty_inside = np.flatnonzero(~has_samples & (t_starts >= tracetime[0]) & (t_ends <= tracetime[-1])).tolist()
+    else:
+        empty_inside = []
+        for i, (t_a, t_b) in enumerate(zip(t_starts, t_ends)):
+            in_bin = (tracetime >= t_a) & (tracetime < t_b)
+            if np.any(in_bin):
+                aligned_trace[i] = np.mean(trace[in_bin])
+            elif t_a >= tracetime[0] and t_b <= tracetime[-1]:
+                empty_inside.append(i)
 
     if len(empty_inside) > 0:
         trace_dt = np.median(np.diff(tracetime))
