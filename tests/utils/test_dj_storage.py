@@ -75,3 +75,30 @@ def test_relative_store_path_rejects_paths_outside_store(tmp_path: Path):
             assert path == store / "folder" / "file.bin"
         with pytest.raises(ValueError, match="outside DataJoint store"):
             relative_store_path(tmp_path / "outside.bin", "test")
+
+
+def test_relative_store_path_keeps_file_symlinks(tmp_path: Path):
+    """A data collection of symlinks to raw files: the link path is stored, not its target (ROI masks and other
+    derived files are looked up and written next to the link). Folder links (e.g. to the store) are still resolved."""
+    import os
+
+    import pytest
+
+    store = tmp_path / "store"
+    (store / "raw").mkdir(parents=True)
+    (store / "collection" / "Raw").mkdir(parents=True)
+    target = store / "raw" / "Q1_Chirp.smp"
+    target.write_bytes(b"x")
+    link = store / "collection" / "Raw" / "Q1_gChirp_control_r1.smp"
+    try:
+        os.symlink(target, link)
+        os.symlink(store, tmp_path / "store_link", target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks not supported here")
+    with dj.config.override(
+        stores={"default": "test", "test": {"protocol": "file", "location": str(store)}}
+    ):
+        assert relative_store_path(link, "test") == "collection/Raw/Q1_gChirp_control_r1.smp"
+        assert relative_store_path(target, "test") == "raw/Q1_Chirp.smp"
+        via_folder_link = tmp_path / "store_link" / "collection" / "Raw" / "Q1_gChirp_control_r1.smp"
+        assert relative_store_path(via_folder_link, "test") == "collection/Raw/Q1_gChirp_control_r1.smp"

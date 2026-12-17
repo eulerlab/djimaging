@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -77,7 +78,11 @@ def relative_store_path(value: str | Path, store: str) -> str:
         if store_spec.get("protocol") != "file":
             raise ValueError(f"Absolute paths cannot be inserted into remote store {store!r}")
         try:
-            path = path.resolve().relative_to(Path(store_spec["location"]).resolve())
+            # Resolve the folders (a store reached via a folder link), but not a link at the file itself: a data
+            # collection of symlinks to raw files keeps its own paths, so files derived from them (ROI masks,
+            # AutoROIs output) are looked up and written next to the links, never next to the link targets.
+            path = (Path(os.path.realpath(path.parent)) / path.name).relative_to(
+                Path(store_spec["location"]).resolve())
         except ValueError as error:
             raise ValueError(f"Path {value!r} is outside DataJoint store {store!r}") from error
     if ".." in path.parts:
