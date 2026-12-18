@@ -16,7 +16,7 @@ The values were measured with a photodiode and light steps, except for these:
 |---|---|---|---|
 | 2000-01-01 | 1 | 70 ms (was 0) | Light artifact, 2026-12: Szatko 2019-12-09 (2 experiments, 10 chirp files, 69.4-70.1 ms). The next row (2019-12-12, 64 ms) measures 69 ms in the same way. Earlier setup 1 data was not measured. |
 | 2000-01-01 | 3 | 66 ms (was 0) | Light artifact, 2026-12: 22 experiments of 2013-2014 (incl. Baden et al. 2016), reliable recordings 67 ms (6 experiments), all recordings 65 ms. |
-| 2000-01-01 | 2 | 27 ms | Unknown origin. The light artifact of setup 2 in 2014-2015 gives about 65 ms (bc_models_jaxley, Franke et al. 2017 data); not changed. |
+| 2000-01-01 | 2 | 66 ms (was 27) | Light artifact, 2026-12-18: Franke et al. 2017 data (all_ipl), 34 experiments 2014-10-21 to 2016-03-21, 7 measured, median 66.3 ms (IQR 1.0 ms, 64.5-67.2 ms; 9 reliable files; all recordings 64.2 ms). The 27 ms had no known source. The same measurement gives 98.9 ms for the next row (photodiode 100 ms), so the method agrees with the photodiode on this setup. |
 
 The 0 ms values were placeholders (no stimulator has no delay): with them, the responses of these experiments were
 placed about 65-70 ms (half a frame at 7.8 Hz) too early relative to the stimulus.
