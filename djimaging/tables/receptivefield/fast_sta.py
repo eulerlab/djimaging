@@ -255,6 +255,19 @@ class FastStaParamsTemplate(dj.Lookup):
         return x_stimulus, rf_time, dims, burn_in, shift, dt, t0
 
 
+def per_presentation_key_source(params_table, traces_table):
+    """Key source of RF tables that compute all ROIs of a presentation at once: one key per set of traces that differ
+    only in roi_id, times the parameter sets.
+
+    Taken from the traces table (not the presentation), so that its extra primary attributes, e.g. preprocess_id or
+    motion_params_id, are part of the key: a restriction on them in populate selects the traces (with the
+    presentation alone it was silently ignored and make computed all of them). dj.U(...).aggr, not dj.U(...) & table:
+    DataJoint 2 drops the DISTINCT of the latter in a join, which would give one job per ROI.
+    """
+    pk = [k for k in traces_table().primary_key if k != 'roi_id']
+    return params_table().proj() * dj.U(*pk).aggr(traces_table())
+
+
 class FastStaTemplate(dj.Computed):
     database = ""
     _traces_prefix = 'pp_'
@@ -288,7 +301,7 @@ class FastStaTemplate(dj.Computed):
     @property
     def key_source(self):
         try:
-            return self.params_table().proj() * (self.presentation_table().proj() & self.traces_table().proj())
+            return per_presentation_key_source(self.params_table, self.traces_table)
         except (AttributeError, TypeError):
             pass
 

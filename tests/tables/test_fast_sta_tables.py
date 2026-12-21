@@ -470,3 +470,42 @@ def test_add_default_verbose(capsys):
     table = _FakeParams(_stim_row(100, stim_dict=dict(ntrigger_tot=100)))
     table.add_default(fupsample_stim=1, verbose=True)
     assert 'design matrix' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- key_source
+
+def test_key_source_one_job_per_presentation_incl_extra_trace_keys(monkeypatch):
+    """All primary attributes of the traces table except roi_id (e.g. preprocess_id) are in the key, so a
+    preprocess_id restriction in populate selects the traces of make."""
+    from djimaging.tables.receptivefield import fast_sta as fast_sta_mod
+    from djimaging.tables.receptivefield.movie_rf import MovieRfTemplate
+    calls = []
+
+    class FakeU:
+        def __init__(self, *attrs):
+            calls.append(attrs)
+
+        def aggr(self, group):
+            return 'per_presentation'
+
+    class FakeParams:
+        def proj(self):
+            return self
+
+        def __mul__(self, other):
+            return ('key_source', other)
+
+    class FakeTraces:
+        primary_key = ['field', 'stim_name', 'roi_id', 'preprocess_id']
+
+    monkeypatch.setattr(fast_sta_mod.dj, 'U', FakeU)
+    for template in (FastStaTemplate, MovieRfTemplate):
+        calls.clear()
+        table = make_fake(template, [], params_table=FakeParams, traces_table=FakeTraces)
+        assert vars(template)['key_source'].fget(table) == ('key_source', 'per_presentation')
+        assert calls == [('field', 'stim_name', 'preprocess_id')]
+
+
+def test_key_source_unbound_is_none():
+    table = make_fake(FastStaTemplate, [], params_table=None, traces_table=None)
+    assert vars(FastStaTemplate)['key_source'].fget(table) is None

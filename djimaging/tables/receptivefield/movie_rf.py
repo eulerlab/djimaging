@@ -59,7 +59,7 @@ import datajoint as dj
 import numpy as np
 from matplotlib import pyplot as plt
 
-from djimaging.tables.receptivefield.fast_sta import _FetchedData, _table_name
+from djimaging.tables.receptivefield.fast_sta import _FetchedData, _table_name, per_presentation_key_source
 from djimaging.utils.dj_storage import load_array
 from djimaging.utils.dj_utils import get_primary_key
 from djimaging.utils.receptive_fields import movie_rf_utils as mru
@@ -269,7 +269,7 @@ class MovieRfTemplate(dj.Computed):
     @property
     def key_source(self):
         try:
-            return self.params_table().proj() * (self.presentation_table().proj() & self.traces_table().proj())
+            return per_presentation_key_source(self.params_table, self.traces_table)
         except (AttributeError, TypeError):
             pass
 

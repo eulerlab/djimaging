@@ -116,7 +116,13 @@ def test_custom_populate_calls_datajoint_v2(table_class, reserve_jobs, monkeypat
     ])
     summary = {'success_count': 1, 'error_list': []}
     worker = Mock(return_value=summary)
+    extra = {}
+    if table_class is FastStaTemplate:
+        # dj.U(...).aggr needs a real QueryExpression; the key source itself is tested in test_fast_sta_tables.
+        extra['key_source'] = property(
+            lambda self: self.params_table().proj() * (self.presentation_table().proj() & self.traces_table().proj()))
     table = type('TestPopulate', (table_class,), {
+        **extra,
         'connection': SimpleNamespace(in_transaction=False),
         'classifier_table': _Relation(rows),
         'params_table': params_table,
