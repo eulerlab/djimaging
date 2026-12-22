@@ -59,7 +59,11 @@ def get_rf_timing_params(filter_dur_s_past: float,
 
 @jit(nopython=True)
 def compute_rf_sta(X: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """Compute spike-triggered average (STA) receptive field. From RFEst.
+    """Compute spike-triggered average (STA) receptive field. Modified from RFEst.
+
+    The response-weighted stimulus sum is divided by sum(|y|). For non-negative responses (spike counts, 'gradient'
+    and 'events' traces) this is the usual STA, X.T @ y / sum(y). Traces with negative values (e.g. baseline-subtracted)
+    can have a sum(y) that is negative or close to zero, which would invert the STA or make its amplitude arbitrary.
 
     Parameters
     ----------
@@ -74,7 +78,7 @@ def compute_rf_sta(X: np.ndarray, y: np.ndarray) -> np.ndarray:
     np.ndarray
         STA receptive field, shape (n_features,), or (n_features, n_responses) for several responses.
     """
-    w = (X.T @ y) / np.sum(y, axis=0)
+    w = (X.T @ y) / np.sum(np.abs(y), axis=0)
     return w
 
 

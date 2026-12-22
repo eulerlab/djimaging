@@ -197,3 +197,43 @@ def test_whitening_regularization_shrinks_towards_sta_direction():
     w = fit_rf_utils.compute_whitening_matrix(x, reg=1e6)
     off_diag = w - np.diag(np.diag(w))
     assert np.max(np.abs(off_diag)) < 1e-3 * np.max(np.abs(np.diag(w)))
+
+
+def _baseline_subtracted_data(offset, n=5000, d=12, seed=0):
+    """Response to a stimulus with a known filter, shifted by ``offset`` as by a baseline subtraction."""
+    rng = np.random.default_rng(seed)
+    x = rng.choice(np.array([-1., 1.], dtype=np.float32), size=(n, d))
+    x -= x.mean(axis=0)  # Without this, the offset itself leaks into the STA
+    w_true = np.linspace(-1, 2, d).astype(np.float32)
+    y = x @ w_true + 0.5 * rng.standard_normal(n).astype(np.float32)
+    y = y / np.std(y)
+    return np.ascontiguousarray(x), (y - y.mean() + offset).astype(np.float32), w_true
+
+
+@pytest.mark.parametrize('offset', [-1., -1e-3, 0., 1e-3, 1.])
+def test_sta_sign_does_not_depend_on_trace_sum(offset):
+    x, y, w_true = _baseline_subtracted_data(offset)
+    if offset < 0:
+        assert np.sum(y) < 0
+    sta = fit_rf_utils.compute_rf_sta(x, y)
+    assert np.corrcoef(sta, w_true)[0, 1] > 0.99
+    # Weighted mean of the stimulus with weights that sum to 1 in absolute value: bounded by the stimulus
+    assert np.max(np.abs(sta)) <= np.max(np.abs(x))
+
+
+def test_sta_sign_does_not_depend_on_trace_sum_batched():
+    x, y_neg, w_true = _baseline_subtracted_data(-1.)
+    y = np.ascontiguousarray(np.stack([y_neg, y_neg + 2, -y_neg], axis=1))
+    stas = fit_rf_utils.compute_rf_sta(x, y)
+    ccs = [np.corrcoef(sta, w_true)[0, 1] for sta in stas.T]
+    assert ccs[0] > 0.99 and ccs[1] > 0.99 and ccs[2] < -0.99
+    for i in range(y.shape[1]):
+        np.testing.assert_allclose(
+            stas[:, i], fit_rf_utils.compute_rf_sta(x, np.ascontiguousarray(y[:, i])), rtol=1e-3, atol=1e-6)
+
+
+def test_sta_of_spike_counts_is_mean_stimulus_per_spike():
+    x, _, _ = _baseline_subtracted_data(0.)
+    y = np.random.default_rng(1).poisson(0.3, size=x.shape[0]).astype(np.float32)
+    np.testing.assert_allclose(
+        fit_rf_utils.compute_rf_sta(x, y), np.repeat(x, y.astype(int), axis=0).mean(axis=0), atol=1e-5)
