@@ -241,7 +241,7 @@ fields; it differs from Q3's `recomp_fit` only in the repetition cut and the ave
   from r < 0.4 to 0.66–0.98: one repetition with a large slow deflection wrecks their mean.
 - **Whole frames from the trigger frame** fit better than interpolation in every field and variant; the fitted frame
   shift is 0 in all 129 fields. Igor cut the snippets at the trigger frame, as in the BC procedure
-  (`imaging_2p_data/FrankeBCs2017/Procedures/GluSnFr_chirps.ipf`).
+  (`U:\User\Franke\BCs_GluSnFr_Data\Procedures\GluSnFr_chirps.ipf`).
 - **Detrending.** The paper's "~0.1 Hz" taken literally as a steep filter is clearly wrong (r 0.76, accuracy 0.35).
   A weak detrend fits: SG 60 s and a causal first-order 0.01 Hz high-pass both reach r ≈ 0.92; SG 60 s classifies
   better.
